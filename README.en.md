@@ -1,6 +1,6 @@
 # finpii
 
-[한국어](README.md)
+[한국어](https://github.com/datakim/finpii/blob/main/README.md)
 
 A Python library that finds personal data in finance, e-commerce and crypto exchange documents and grades it from level 1 (most sensitive) to level 3. It covers **South Korea, Singapore, the United Kingdom and the United States**.
 
@@ -31,7 +31,7 @@ finpii statement.txt --country uk --redact
 
 ## Levels
 
-Korean levels follow the example table in the Korean privacy regulator's impact assessment guide (October 2025). **Singapore, UK and US law do not define such levels, so those are this project's own scheme.** The US has no single federal privacy law; the `us` policy draws on CCPA, the GLBA Safeguards Rule, HIPAA de-identification and NIST SP 800-122, and does not cover other state laws. Each item in the [policy files](src/finpii/policies) lists its legal basis and says whether it is `listed` in the source or `interpreted` by this project. Have your compliance team review them, and override levels with your own JSON policy if needed.
+Korean levels follow the example table in the Korean privacy regulator's impact assessment guide (October 2025). **Singapore, UK and US law do not define such levels, so those are this project's own scheme.** The US has no single federal privacy law; the `us` policy draws on CCPA, the GLBA Safeguards Rule, HIPAA de-identification and NIST SP 800-122, and does not cover other state laws. Each item in the [policy files](https://github.com/datakim/finpii/tree/main/src/finpii/policies) lists its legal basis and says whether it is `listed` in the source or `interpreted` by this project. Have your compliance team review them, and override levels with your own JSON policy if needed.
 
 ## Known limits
 
@@ -41,8 +41,8 @@ Korean levels follow the example table in the Korean privacy regulator's impact 
 - Reads UTF-8 text only. Convert PDF, Word and images first.
 - The optional LLM mode has been tested only against a fake server. It connects to local models unless you pass `allow_external=True`.
 
-See the [Korean README](README.md) for LLM modes, custom policies and benchmark details.
+See the [Korean README](https://github.com/datakim/finpii/blob/main/README.md) for LLM modes, custom policies and benchmark details.
 
 ## License
 
-[Apache License 2.0](LICENSE)
+[Apache License 2.0](https://github.com/datakim/finpii/blob/main/LICENSE)

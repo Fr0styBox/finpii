@@ -1,6 +1,6 @@
 # finpii
 
-[English](README.en.md)
+[English](https://github.com/datakim/finpii/blob/main/README.en.md)
 
 금융, 이커머스, 가상자산 거래소 문서에서 개인정보를 찾아 1~3등급으로 분류하는 Python 라이브러리입니다. **한국, 싱가포르, 영국, 미국**을 지원합니다.
 
@@ -86,7 +86,7 @@ BTC, TRON, XRP 주소는 검증값까지 확인합니다. SOL 주소와 16진수
 - `interpreted`: 이 프로젝트가 신용정보법 제2조 등을 근거로 해석함 (대출, 연체, 신용평점, 지갑주소 등). **도입 전에 준법·법무 담당자의 확인이 필요합니다.**
 - `custom`: 사용자가 바꿈
 
-정책은 나라마다 [JSON 파일](src/finpii/policies) 하나이며, 회사 기준에 맞게 일부만 덮어쓸 수 있습니다.
+정책은 나라마다 [JSON 파일](https://github.com/datakim/finpii/tree/main/src/finpii/policies) 하나이며, 회사 기준에 맞게 일부만 덮어쓸 수 있습니다.
 
 ```json
 {"id": "우리회사@2026.12", "extends": "kr", "types": {"CUSTOMER_ID": {"level": 2}}}
@@ -156,7 +156,7 @@ scanner = Scanner(mode="hybrid", llm=ChatLLM("모델이름"))  # 기본 주소: 
 - **측정하지 못한 항목:** 신용·건강 정보, 이커머스와 가상자산 항목, 싱가포르·영국의 고유번호, 미국의 ITIN·메디케어 번호·EIN·차량번호. 맞는 공개 데이터를 찾지 못해 직접 만든 테스트로만 확인했습니다.
 - LLM 모드는 가짜 서버로만 테스트했습니다. 실제 모델의 정확도는 측정하지 않았습니다.
 
-재현 방법은 [benchmarks](benchmarks)의 각 파일 첫머리에 있습니다.
+재현 방법은 [benchmarks](https://github.com/datakim/finpii/tree/main/benchmarks)의 각 파일 첫머리에 있습니다.
 
 ## 한계
 
@@ -174,4 +174,4 @@ uv run pytest
 
 ## 라이선스
 
-[Apache License 2.0](LICENSE)
+[Apache License 2.0](https://github.com/datakim/finpii/blob/main/LICENSE)

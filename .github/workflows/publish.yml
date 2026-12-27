@@ -1,0 +1,42 @@
+# v로 시작하는 태그를 올리면 PyPI에 배포한다. 직접 실행하면 빌드와 테스트만 한다.
+# PyPI 쪽 설정: Trusted Publisher (소유자 datakim, 저장소 finpii, 워크플로 publish.yml, 환경 pypi)
+name: publish
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 태그와 패키지 버전이 같은지 확인
+        if: startsWith(github.ref, 'refs/tags/')
+        run: python -c "import os, tomllib; v = tomllib.load(open('pyproject.toml', 'rb'))['project']['version']; assert os.environ['GITHUB_REF_NAME'] == 'v' + v, v"
+      - run: pip install build pytest
+      - run: python -m build
+      - run: pip install dist/*.whl
+      - run: pytest -q
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+  publish:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: build
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1

@@ -12,6 +12,20 @@ license = "Apache-2.0"
 license-files = ["LICENSE"]
 dependencies = []
 keywords = ["pii", "privacy", "fintech", "e-commerce", "crypto", "korean", "singapore", "uk", "us", "개인정보"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Developers",
+  "Intended Audience :: Financial and Insurance Industry",
+  "Natural Language :: English",
+  "Natural Language :: Korean",
+  "Programming Language :: Python :: 3",
+  "Topic :: Security",
+  "Topic :: Text Processing",
+]
+
+[project.urls]
+Repository = "https://github.com/datakim/finpii"
+Issues = "https://github.com/datakim/finpii/issues"
 
 [project.scripts]
 finpii = "finpii.cli:main"
