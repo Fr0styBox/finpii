@@ -381,6 +381,15 @@
         "UK GDPR Art 4(1)"
       ],
       "grounds": "interpreted"
+    },
+    "UNKNOWN_ID": {
+      "label": "Unidentified number",
+      "level": 3,
+      "category": "Unclassified",
+      "basis": [
+        "UK GDPR Art 4(1)"
+      ],
+      "grounds": "interpreted"
     }
   }
 }

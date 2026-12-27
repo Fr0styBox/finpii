@@ -374,6 +374,15 @@
       "category": "Indirect identifier",
       "basis": [],
       "grounds": "interpreted"
+    },
+    "UNKNOWN_ID": {
+      "label": "Unidentified number",
+      "level": 3,
+      "category": "Unclassified",
+      "basis": [
+        "GLBA Safeguards Rule, 16 CFR 314.2(o)"
+      ],
+      "grounds": "interpreted"
     }
   }
 }

@@ -6,15 +6,15 @@ import re
 from .common import SEP, always, common_rules, crypto_facts, digits, facts, valid_date
 from .rules import Check, Context, Rule
 
-_WORD = r"(?:(?:O'|D'|Mc|Mac)?[A-Z][a-zà-öø-ÿ]+)(?:['-](?:O'|Mc|Mac)?[A-Z][a-zà-öø-ÿ]+)?"
-_LINK = r"(?:bin|binte|bte|binti|s/o|d/o|a/l|a/p|de|van|von|der|al)"
+_WORD = r"(?:(?:O['’]|D['’]|Mc|Mac)?[A-ZÀ-ÖØ-Þ][a-zß-öø-ÿ]+)(?:['’-](?:O['’]|Mc|Mac)?[A-ZÀ-ÖØ-Þ][a-zß-öø-ÿ]+)?"
+_LINK = r"(?:bin|binte|bte|binti|s/o|d/o|a/l|a/p|de la|de|del|della|di|da|du|van der|van den|van|von|der|la|le|al|y)"
 NAME = rf"(?:{_WORD}|[A-Z]\.)(?:[ ](?:{_LINK}[ ])?(?:{_WORD}|[A-Z]\.)){{1,4}}"
-_CAPS_NAME = r"[A-Z][A-Z'-]+(?:[ ](?:(?:BIN|BINTE|S/O|D/O)[ ])?[A-Z][A-Z'-]*){1,4}"
+_CAPS_NAME = r"[A-Z][A-ZÀ-ÖØ-Þ'-]+(?:[ ](?:(?:BIN|BINTE|S/O|D/O)[ ])?[A-Z][A-ZÀ-ÖØ-Þ'-]*){1,4}"
 
 _NOT_NAME = re.compile(
     r"\b(?:Customers?|Clients?|Sir|Madam|Valued|Team|All|Members?|Users?|Hiring|Manager|Support|Services?|Bank|Limited|Ltd|Pte|LLP|Plc|Inc|"
     r"Company|Account|Address|Email|Phone|Contact|Number|Date|Order|Total|Credit|Card|Street|Road|Office|Department|Insurance|Policy|"
-    r"Colleagues?|Partners?|Applicants?|Guest|Sirs|Holder|Policyholders?|Shareholders?|Investors?|Committee|Community|Board|Stakeholders?|Attendees|Officer|Corporation|Enterprises|Exchange|Hospital|Shipping|Cent(?:er|re)|Associates|Message|Members|Students?|Employees?|Residents?|Subscribers?|Candidates?|Receiver|Corp|University|Unknown|None|Not|The|Please|Your|Our)\b", re.I)
+    r"Colleagues?|Partners?|Applicants?|Guest|Sirs|Holder|Policyholders?|Shareholders?|Investors?|Committee|Community|Board|Stakeholders?|Attendees|Officer|Corporation|Enterprises|Exchange|Hospital|Shipping|Cent(?:er|re)|Associates|Message|Members|Students?|Employees?|Residents?|Subscribers?|Candidates?|Receiver|Corp|University|Unknown|None|Not|The|Please|Your|Our|Hello|Hi|Thank|Thanks|Yes|Security|Agent)\b", re.I)
 
 
 _PLACE = re.compile(r"\b(?:Avenue|Lane|Drive|Square|Park|Hill|House|University|College|School|Hospital|Airport|Station|Church|Group|Holdings|Partners|Associates|Foundation|"
@@ -38,12 +38,18 @@ Laura Cynthia Kathleen Amy Angela Shirley Anna Brenda Pamela Emma Nicole Helen S
 Maria Heather Diane Ruth Julie Olivia Joyce Victoria Kelly Lauren Christina Joan Evelyn Julia Hannah Megan Alice Jacqueline Sophie Sophia 
 Isabella Charlotte Amelia Isla Poppy Lily Ella Chloe Lucy Zoe Fiona Gemma Claire Louise Jane Tracey Nicola Eleanor Freya Imogen Niamh 
 Siobhan Mohammed Muhammad Mohamed Ahmed Ali Omar Yusuf Ibrahim Hassan Fatima Aisha Zainab Siti Nur Priya Raj Rajesh Ravi Arjun Deepa Anita 
-Sanjay Vijay Kumar Suresh Lakshmi Jia Wei Xin Hui Mei Ying Siew Kah""".split())
+Bruce Willie Ralph Roy Eugene Russell Bobby Philip Johnny Bradley Wayne Billy Louis Phillip Albert Vincent Logan Randy Harold Carl Arthur Dylan Jesse Jordan Bryan Gabriel Joe Alan Juan 
+Sara Janice Marie Grace Judy Theresa Beverly Denise Marilyn Amber Danielle Rose Brittany Diana Abigail Natalie Lori Alexis Tiffany Kayla Teresa Ann Gloria Doris Cheryl Kathryn Jean Sally Peggy Wendy Erin Holly 
+Carlos Luis Miguel Javier Antonio Francisco Manuel Pedro Alejandro Diego Rafael Fernando Pablo Sergio Jorge Carmen Ana Lucia Sofia Elena Isabel Rosa Marta Pilar Cristina 
+Marco Giuseppe Giovanni Luca Francesco Andrea Paolo Alessandro Stefano Roberto Giulia Chiara Francesca Paola Laura Hans Klaus Jürgen Wolfgang Peter Stefan Andreas Uwe Petra Ursula Monika Sabine Heike 
+Jean Pierre Michel Philippe Nicolas Alain Jacques Marcel Claude Isabelle Nathalie Sylvie Lars Erik Anders Johan Karin Ingrid Astrid Sanjay Vijay Kumar Suresh Lakshmi Jia Wei Xin Hui Mei Ying Siew Kah""".split())
 _SURNAME_FIRST = frozenset("Tan Lim Lee Ng Ong Wong Goh Chua Chan Koh Teo Ang Yeo Tay Ho Low Toh Sim Chong Chia Seah Quek Heng Cheong Foo Leong Neo Poh Soh Phua Wee".split())
 
 
 def _bare(m: re.Match, c: Context):
     words = m.group().split()
+    if re.search(r"(?<![\d,.$£€])\d{2,6}\s$", c.before(8)):
+        return None  # '9842 John Isle'처럼 번지 뒤에 오면 길 이름이다
     if _NOT_NAME.search(m.group()) or _PLACE.search(m.group()) or m.group().isupper():
         return None
     if words[0] in _FIRST or words[0] in _SURNAME_FIRST and len(words) == 3:
@@ -52,7 +58,7 @@ def _bare(m: re.Match, c: Context):
 
 
 MONTHS = {m: i + 1 for i, m in enumerate("jan feb mar apr may jun jul aug sep oct nov dec".split())}
-_DOB = r"(?:date[\s_]?of[\s_]?birth|birth[\s_]?date|\bD\.?O\.?B\b\.?|\bborn(?:\son)?)" + SEP
+_DOB = r"(?:date[\s_\\]*of[\s_\\]*birth|birth[\s_\\]?date|\bD\.?O\.?B\b\.?|\bborn(?:\son)?)[\"”*]{0,2}(?:\s(?:means|being)\s|\s?\(e\.g\.,?\s)?" + SEP
 
 
 def _birth(m: re.Match, c: Context):
@@ -99,6 +105,19 @@ def english_rules(currency: str, plain_number: str) -> tuple[Rule, ...]:
             rf"(?<![A-Za-z])(?P<v>{NAME}|{_CAPS_NAME})(?=\s?[(,|]\s?(?:(?:NRIC|FIN|NINO|SSN|DOB|tel|email|mobile|HP)\b|\+\d{{2}}|[A-Za-z0-9._%+-]{{1,64}}@|[STFGM]\d{{7}}[A-Z]))"),
              person("name next to an identifier"), 49),
 
+        Rule("PERSON", re.compile(
+            rf"(?i:(?<![A-Za-z])(?:(?:requesting |authori[sz]ed )?user|(?:submitted|prepared|approved|reviewed|signed|authori[sz]ed|written|requested) by|representative|manager|director|supervisor|author|"
+            rf"co-?borrower|spouse|witness|participant|member|agent|doctor|physician|nominee|trustee|executor|driver|traveller|traveler|passenger|emergency contact)[\"'*]{{0,3}}\s?[:=][*\"'\s]{{0,6}})"
+            rf"(?P<v>{NAME}|{_CAPS_NAME})(?![A-Za-z])"), person("labelled as a person"), 51),
+        # 회사 이름이 올 때도 많은 항목이라 의심으로만 둔다.
+        Rule("PERSON", re.compile(
+            rf"(?i:(?<![A-Za-z])(?:supplier|consignee|shipper|consignor|seller|buyer|lender|vendor|from|to|cc|contact|party|owner|receiver|debtor|creditor|notify party)[\"'*]{{0,3}}\s?[:=][*\"'\s]{{0,6}})"
+            rf"(?P<v>{NAME})(?![A-Za-z])"), person("labelled as a person or company", False), 30),
+        Rule("PERSON", re.compile(rf"(?i:<(?:[\w-]+:)?(?:(?:full|first|last|middle|given|family|customer|client|employee|holder|person|borrower|contact|account)[_-]?name|customer|client|employee|borrower)(?: [^<>\n]{{0,60}})?>)\s{{0,3}}(?P<v>{NAME})(?=\s{{0,3}}<)"), person("value of a name field"), 51),
+        Rule("PERSON", re.compile(rf"(?i:<(?:[\w-]+:)?name>)\s{{0,3}}(?P<v>{NAME})(?=\s{{0,3}}<)"), person("value of a name field, may be a company or product", False), 30),
+        Rule("PERSON", re.compile(rf"(?<![A-Za-z])(?P<v>{NAME})(?=,? (?:\([^()\n]{{1,30}}\),? )?(?:residing at|who resides|an individual|born (?:on|in)|aged? \d))"), person("described as an individual"), 51),
+        Rule("PERSON", re.compile(rf"(?:[Bb]etween|BETWEEN|[Aa]nd|AND|[Bb]y)[\s:]{{1,4}}(?P<v>{NAME})(?=,? \((?:the |hereinafter|[\"“]))"), person("party to an agreement", False), 30),
+        Rule("PERSON", re.compile(rf"(?i:(?:regards|sincerely|faithfully|thank you|thanks|respectfully|cheers|truly),?)[ \t]*\n\s{{0,4}}(?P<v>{NAME})(?=[ \t]*(?:\n|$))"), person("name in a signature"), 50),
         Rule("PERSON", re.compile(rf"(?<![A-Za-z]){_WORD}(?: (?:{_WORD}|[A-Z]\.)){{1,2}}(?![A-Za-z])"), _bare, 10),
 
         Rule("BIRTH_DATE", re.compile(_DOB + r"(?P<v>(?P<d>\d{1,2})\s?[-/. ]\s?(?P<m>\d{1,2})\s?[-/. ]\s?(?P<y>\d{4}|\d{2}))(?!\d)", re.I), _birth, 87),
@@ -111,6 +130,11 @@ def english_rules(currency: str, plain_number: str) -> tuple[Rule, ...]:
         Rule("SECRET", re.compile(
             r"(?<![A-Za-z])(?:password|passcode|passwd|PIN|OTP|one[- ]time (?:password|passcode|code)|verification code|security answer)(?: (?:number|code))?[\"'*]{0,3}(?:\s?[:=][\s\"'*]{0,4}|,? (?:which )?is )(?P<v>(?=[!-~]*\d)[!-~]{4,40}?)(?=[.,;\"']{0,2}(?:\s|$))", re.I),
              always("labelled as a password or code"), 92),
+        Rule("SECRET", re.compile(
+            r"(?<![A-Za-z])(?:(?:account|card)[\s_\\]*pin|accountPin|password|passcode)(?:[\s_\\]*(?:number|code))?" + SEP + r"(?P<v>(?=[!-~]*\d)[!-~]{4,40}?)(?=[.,;:\"')<|]{0,3}(?:\s|$|[<|]))", re.I),
+             always("labelled as a password or PIN"), 91),
+        Rule("ACCOUNT", re.compile(r"(?:\bBBAN\b|\bIBAN\b|account[\s_]?(?:number|no\.?|#))(?:\s?\([A-Za-z ]{2,20}\))?" + SEP + r"(?P<v>[A-Z]{4}\d{8,20})(?![A-Za-z\d])"), always("labelled as a bank account number"), 90),
+        Rule("ACCOUNT", re.compile(r"(?<![A-Za-z\d])[A-Z]{4}\d{14}(?![A-Za-z\d])"), lambda m, c: (False, "bank code followed by 14 digits, like a UK account number"), 60),
         Rule("ACCESS_CODE", re.compile(r"(?:gate|door|entry|lobby|building|key ?safe|lock ?box|entrance) (?:access )?(?:code|pin)(?:\s?[:=]\s?| is )(?P<v>[#*]?\d[\d#*]{2,11})", re.I),
              always("labelled as a door or gate code"), 93),
         Rule("INSURANCE", re.compile(rf"(?:insurance\s)?policy{_NO}{_ID_VALUE}", re.I), always("labelled as an insurance policy number"), 93),

@@ -83,7 +83,7 @@ def test_hostile_input_finishes_quickly(text, country):
 @pytest.mark.parametrize("country", ["kr", "sg", "uk", "us"])
 def test_every_policy_covers_its_rules_and_explains_levels(country):
     s = Scanner(country)
-    used = {r.type for r in s.rules}
+    used = {r.type for r in Scanner(country, thorough=True).rules}
     assert used == set(s.policy.types)  # 규칙 없는 유형도, 등급 없는 규칙도 없다
     assert s.policy.data["country"] == country and s.policy.data["sources"]
     assert all(t["basis"] for t in s.policy.types.values() if t["grounds"] == "listed")

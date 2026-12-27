@@ -106,6 +106,8 @@ _HOUSE_RARE = rf"{_STREET}{_RARE_SUFFIX}(?![A-Za-z])"
 _UNIT = r"(?:,?\s(?:Apt|Apartment|Suite|Ste|Unit|Floor|Fl|#)\.?\s?#?[A-Z\d-]{1,6})?"
 _CITY = rf"(?:[A-Z][A-Za-z'.]{{0,20}}[ ]){{0,3}}[A-Z][A-Za-z'.]{{0,20}},?\s{_STATE},?\s\d{{5}}(?:-\d{{4}})?(?!\d)"
 
+_NOT_STREET = re.compile(r"\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec|Social|Number|Phone|Email)\b")
+
 RULES: tuple[Rule, ...] = (
     *english_rules(r"US\$|USD|\$", r"USD|dollars"),
     Rule("SSN", re.compile(rf"{NUM_L}\d{{3}}([- ]?)\d{{2}}\1\d{{4}}{NUM_R}"), _ssn, 100),
@@ -113,6 +115,8 @@ RULES: tuple[Rule, ...] = (
     Rule("SSN", re.compile(rf"(?:last (?:4|four)(?: digits)?(?: of)?(?: (?:your|the|my|his|her))? (?:SSN|social security number)|(?:SSN|social security number) ending(?: in)?){SEP}(?P<v>\d{{4}})(?!\d)", re.I),
          lambda m, c: (False, "last four digits of a Social Security number"), 99),
     Rule("ITIN", re.compile(rf"{NUM_L}9\d{{2}}([- ]?)\d{{2}}\1\d{{4}}{NUM_R}"), _itin, 101),
+    Rule("DRIVER_LICENSE", re.compile(r"(?<![A-Za-z] )(?<![A-Za-z])licen[sc]e[\s_]?(?:number|no\.?|#)(?: for [a-z ]{4,30})?" + SEP + r"(?P<v>(?=[A-Z-]{0,3}\d)[A-Z\d][A-Z\d-]{5,18}[A-Z\d])(?![A-Za-z\d])", re.I),
+         lambda m, c: (False, "labelled as a licence number"), 50),
     Rule("DRIVER_LICENSE", re.compile(
         r"(?:driver['’]?s?[\s_\\]*licen[sc]e|state id(?:entification)?|\bDL\b)(?: card)?[\s_\\]*(?:numbers?|no\.?|#)?" + SEP + r"(?P<v>(?=[A-Z-]{0,3}\d)[A-Z\d][A-Z\d-]{4,18}[A-Z\d])(?![A-Za-z\d])", re.I),
          always("labelled as a driver's license or state ID"), 98),
@@ -127,11 +131,13 @@ RULES: tuple[Rule, ...] = (
     Rule("PHONE", re.compile(r"(?<![\dA-Za-z.])(?<!\d-)(?:\+?1[-. ]?)?(?:\([2-9]\d{2}\)\s?|[2-9]\d{2}[-. ]?)[2-9]\d{2}[-. ]?\d{4}(?![\dA-Za-z])(?!-\d)"), _phone, 80),
     Rule("PHONE", re.compile(r"(?<![\dA-Za-z+])\+(?!\d+\.\d\d\s)(?!1[-. (\d])[2-9]\d{0,2}[-. ]?(?:\(0?\d{1,4}\)[-. ]?)?\d{1,4}(?:[-. ]?\d{2,4}){1,4}(?![\dA-Za-z])(?!\.\d)"),
          lambda m, c: (True, "international phone number format") if 8 <= len(digits(m.group())) <= 15 else None, 79),
-    Rule("PHONE", re.compile(r"(?<![\dA-Za-z.+])(?<!\d-)(?:\+?1[-. ])?\(?[01]\d{2}\)?[-. ]\d{3}[-. ]\d{4}(?![\dA-Za-z])(?!-\d)"), _phone, 79),
+    Rule("PHONE", re.compile(r"(?<![\dA-Za-z.+])(?<!\d-)(?:\+?1[-. ])?\(?\d{3}\)?[-. ]\d{3}[-. ]\d{4}(?![\dA-Za-z])(?!-\d)"), _phone, 79),
     Rule("ADDRESS", re.compile(rf"{_HOUSE}{_UNIT},?\s{_CITY}"), always("street address with a state and ZIP code"), 60),
     Rule("ADDRESS", re.compile(rf"(?:P\.?\s?O\.?\s)Box\s\d{{1,6}},?\s{_CITY}", re.I), always("PO box with a state and ZIP code"), 60),
     Rule("ADDRESS", re.compile(rf"{_HOUSE}{_UNIT}"), _street, 30),
-    Rule("ADDRESS", re.compile(rf"{_HOUSE_RARE}(?P<unit>{_UNIT})"), lambda m, c: _street(m, c) if m.group("unit") or _address_label(c) else None, 29),
+    Rule("ADDRESS", re.compile(rf"{_HOUSE_RARE}(?P<unit>{_UNIT})"), lambda m, c: _street(m, c) if m.group("unit") or _address_label(c) or re.match(r"\d{3}", m.group()) and re.match(r"\s*(?:[,<\"|]|$)", c.after(4)) else None, 29),
+    Rule("ADDRESS", re.compile(r"(?i:(?:street[\s_\\]*|mailing |home |billing |shipping |postal |residential )?address|resid(?:es?|ing) at|lives? at)[\"'*]{0,3}(?:\s?[:=>][*\"'\s>]{0,6}|\s(?:is |of |at )?)(?P<v>\d{1,6}[A-Z]?,?[ ][A-ZÀ-ÖØ-Þ][\w'’.À-ÿ-]{1,24}(?:[ ][A-ZÀ-ÖØ-Þ][\w'’.À-ÿ-]{1,24}){0,4}(?:,\s(?:Apt|Suite|Unit|Apartment|Appartamento|Apartado)\.?\s\w{1,6})?)"),
+         lambda m, c: None if _NOT_STREET.search(m.group("v")) else (True, "labelled as an address"), 28),
     Rule("VEHICLE", re.compile(r"(?<![A-Za-z\d])(?=[A-Z\d]{0,16}[A-Z])[A-HJ-NPR-Z\d]{8}[\dX][A-HJ-NPR-Z\d]{8}(?![A-Za-z\d])"), _vin, 65),
     Rule("VEHICLE", re.compile(r"(?:license plate|plate)[\s_]?(?:number|no\.?|#)?\s?(?:is\s|[:=]\s?)(?P<v>(?-i:(?=[A-Z -]{0,6}\d)[A-Z\d]{1,4}[ -]?[A-Z\d]{2,4}))(?![A-Za-z\d])", re.I), always("labelled as a license plate"), 65),
 )

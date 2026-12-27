@@ -1,0 +1,10 @@
+name: 제안이나 질문 / Idea or question
+description: 새 기능, 새 나라, 질문을 남겨 주세요
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: 내용 / Details
+      description: 실제 개인정보를 적지 마세요. / Do not include real personal data.
+    validations:
+      required: true

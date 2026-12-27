@@ -430,6 +430,24 @@
         "전자상거래법 제6조"
       ],
       "grounds": "interpreted"
+    },
+    "UNKNOWN_ID": {
+      "label": "확인할 번호",
+      "level": 3,
+      "category": "미분류",
+      "basis": [
+        "개인정보 영향평가 수행안내서(2025.10) 개인정보 영향도 등급표 예시"
+      ],
+      "grounds": "interpreted"
+    },
+    "HEALTH_ID": {
+      "label": "건강보험·연금 번호",
+      "level": 1,
+      "category": "제한적 본인 식별 정보",
+      "basis": [
+        "개인정보 보호법 제2조제1호"
+      ],
+      "grounds": "interpreted"
     }
   },
   "language": "ko"

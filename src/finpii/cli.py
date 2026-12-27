@@ -4,20 +4,21 @@ import argparse
 import json
 import os
 import sys
-from pathlib import Path
 
 from .engine import Scanner
+from .files import read_bytes, read_file
 from .llm import ChatLLM
 from .policy import Policy
 
 
 def _parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="finpii", description="문서의 개인정보를 찾아 1~3등급으로 분류합니다.")
-    p.add_argument("file", nargs="?", default="-", help="UTF-8 텍스트 파일. 생략하거나 -이면 표준 입력")
+    p.add_argument("file", nargs="?", default="-", help="검사할 파일 (txt, csv, pdf, xlsx, docx, pptx, hwp, hwpx, html, eml 등). 생략하거나 -이면 표준 입력")
     p.add_argument("--country", choices=("kr", "sg", "uk", "us"), default="kr", help="문서의 나라 (기본: kr)")
+    p.add_argument("--thorough", action="store_true", help="근거가 약한 후보도 모두 의심으로 표시 (덜 놓치지만 오탐이 늘어남)")
     out = p.add_mutually_exclusive_group()
     out.add_argument("--json", action="store_true", help="JSON으로 출력")
-    out.add_argument("--redact", action="store_true", help="찾은 값을 가린 문서를 출력")
+    out.add_argument("--redact", action="store_true", help="찾은 값을 가린 텍스트를 출력")
     p.add_argument("--show-text", action="store_true", help="목록과 JSON에 찾은 원문을 포함")
     p.add_argument("--policy", help="등급 정책 JSON 파일")
     p.add_argument("--fail-on", type=int, choices=(1, 2, 3), help="이 등급 이상이 (의심 포함) 있으면 종료 코드 1")
@@ -37,15 +38,14 @@ def main(argv: list[str] | None = None) -> int:
             if not args.llm_model:
                 parser.error("--mode hybrid/llm에는 --llm-model이 필요합니다")
             llm = ChatLLM(args.llm_model, args.llm_url, os.environ.get("FINPII_LLM_API_KEY"), args.allow_external_llm)
-        scanner = Scanner(args.country, policy=Policy.load(args.policy) if args.policy else None, mode=args.mode, llm=llm)
-        data = sys.stdin.buffer.read() if args.file == "-" else Path(args.file).read_bytes()
-        text = data.decode("utf-8-sig")
-    except UnicodeDecodeError:
-        parser.error("UTF-8 텍스트만 읽을 수 있습니다")
+        scanner = Scanner(args.country, policy=Policy.load(args.policy) if args.policy else None, mode=args.mode, llm=llm, thorough=args.thorough)
+        document = read_bytes(sys.stdin.buffer.read(), "") if args.file == "-" else read_file(args.file)
+        text = document.text
     except (OSError, ValueError) as e:
         parser.error(str(e))
 
     result = scanner.scan(text)
+    result.warnings[:0] = document.warnings
     if args.redact:
         sys.stdout.write(result.redact())
     elif args.json:

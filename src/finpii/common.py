@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import ipaddress
 import re
 from datetime import date
 
@@ -113,6 +114,13 @@ def common_rules(lang: str) -> tuple[Rule, ...]:
             return False, t("카드번호 형식이지만 검증번호가 불일치", "looks like a card number but the check digit does not match")
         return None
 
+    def ipv6(m: re.Match, c: Context):
+        try:
+            ipaddress.IPv6Address(m.group())
+        except ValueError:
+            return None
+        return True, t("IPv6 형식", "IPv6 format")
+
     def ip(m: re.Match, c: Context):
         if any(int(p) > 255 for p in m.group().split(".")) or re.search(r"버전|version|\bv$", c.before(12), re.I):
             return None
@@ -160,13 +168,17 @@ def common_rules(lang: str) -> tuple[Rule, ...]:
     return (
         Rule("CARD", re.compile(
             rf"{NUM_L}(?:[2-69]\d{{3}}([ -]?)\d{{4}}\1\d{{4}}\1\d{{4}}|3[47]\d{{2}}([ -]?)\d{{6}}\2\d{{5}}|3[068]\d{{2}}([ -]?)\d{{6}}\3\d{{4}}){NUM_R}"), card, 90),
-        Rule("CARD_SECRET", re.compile(r"(?:\b(?:CVC|CVV)2?\b|보안코드|security\s?code)\s?(?:번호|\(CV[CV]\))?" + SEP + r"(?P<v>\d{3,4})(?!\d)", re.I),
+        Rule("CARD_SECRET", re.compile(r"(?:\b(?:CVC|CVV)2?\b|보안코드|security[\s_\\]*code)\s?(?:번호|\(CV[CV]\))?" + SEP + r"(?P<v>\d{3,4})(?!\d)", re.I),
              always(t("카드 보안코드 항목의 값", "labelled as a card security code")), 86),
         Rule("CARD_SECRET", re.compile(r"(?:유효\s?기간|(?:card\s)?expir(?:y|es|ation)(?:\s?date)?|valid\s?(?:thru|until))" + SEP + r"(?P<v>(?:0[1-9]|1[0-2])\s?/\s?(?:20)?\d{2})(?!\s?/|\d)", re.I),
              always(t("카드 유효기간 항목의 값", "labelled as a card expiry date")), 86),
         Rule("EMAIL", re.compile(r"(?<![\w.+-])[A-Za-z0-9][A-Za-z0-9._%+-]{0,63}@(?:[A-Za-z0-9-]{1,63}\.){1,5}[A-Za-z]{2,24}(?![A-Za-z])"),
              always(t("이메일 형식", "email format")), 95),
         Rule("IP", re.compile(r"(?<![\d.])\d{1,3}(?:\.\d{1,3}){3}(?!\d|\.\d)"), ip, 70),
+        Rule("IP", re.compile(r"(?<![\w:.])(?=[\da-fA-F:]{0,39}[\da-fA-F])(?:[\da-fA-F]{1,4}:){7}[\da-fA-F]{1,4}(?![\w:])"), ipv6, 71),
+        Rule("IP", re.compile(r"(?<![\w:.])(?:[\da-fA-F]{1,4}:){1,6}:(?:[\da-fA-F]{1,4}(?::[\da-fA-F]{1,4}){0,5})?(?![\w:])"), ipv6, 71),
+        Rule("CARD", re.compile(r"(?:(?:credit|debit)[\s_\\]*card|card)[\s_\\]*(?:number|no\.?|#)" + SEP + r"(?P<v>\d(?:[ -]?\d){11,18})(?![\dA-Za-z])", re.I),
+             always(t("카드 항목의 값", "labelled as a card number")), 89),
         Rule("MAC", re.compile(r"(?<![0-9A-Fa-f:-])[0-9A-Fa-f]{2}(?:([:-])[0-9A-Fa-f]{2})(?:\1[0-9A-Fa-f]{2}){4}(?![0-9A-Fa-f:-])"),
              always(t("MAC 주소 형식", "MAC address format")), 70),
         Rule("IBAN", re.compile(rf"{word_l}[A-Z]{{2}}\d{{2}}(?:\s?[A-Z\d]{{4}}){{2,7}}(?:\s?[A-Z\d]{{1,3}})?{word_r}"), iban, 91),

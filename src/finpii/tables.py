@@ -1,0 +1,170 @@
+"""표의 열 제목으로 칸의 종류를 알아낸다.
+
+'이름,연락처' 같은 제목 줄 아래의 값은 앞뒤에 라벨이 없어 문장 규칙으로는 찾기 어렵다.
+CSV, 탭으로 나눈 표(엑셀에서 뽑은 텍스트), 세로줄(|)로 나눈 표를 다룬다.
+"""
+from __future__ import annotations
+
+import re
+from typing import Callable, Iterator
+
+from .rules import Match
+
+_HANGUL_NAME = re.compile(r"[가-힣]{2,5}|[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'’.-]+(?: [A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'’.-]*){0,4}")
+
+_OTHER_TITLE = re.compile(r"(?:.명|번호|코드|일자|일시|날짜|구분|여부|부서|직급|직책|비고|메모|금액|상태|유형)$|\b(?:id|code|date|type|status|amount|city|country|state|notes?)$", re.I)
+_SENTENCE = re.compile(r"[.?!]$|(?:니다|세요|다|요)\.?$")
+
+
+def _shape(pattern: str) -> Callable[[str], bool]:
+    compiled = re.compile(pattern)
+    return lambda v: bool(compiled.fullmatch(v))
+
+
+def _digits(low: int, high: int) -> Callable[[str], bool]:
+    return lambda v: low <= sum(c.isdigit() for c in v) <= high and len(v) <= 40
+
+
+_ANY_ID = _shape(r"(?=[^\d]{0,20}\d)[A-Za-z\d][A-Za-z\d_/-]{2,33}")
+_MONEY = _shape(r"[-+]?[₩$£€]?\s?\d[\d,]*(?:\.\d+)?\s?(?:원|만원|억원|USD|KRW|GBP|SGD)?")
+
+# (열 제목, 유형, 값의 모양). 앞에서부터 처음 맞는 것을 쓴다.
+_COLUMNS: tuple[tuple[re.Pattern, str, Callable[[str], bool]], ...] = tuple((re.compile(p, re.I), t, f) for p, t, f in (
+    (r"주민(?:등록)?번호|주민번호", "RRN", _digits(7, 13)),
+    (r"외국인(?:등록)?번호", "FRN", _digits(7, 13)),
+    (r"여권(?:번호)?|passport(?: ?(?:number|no|id))?", "PASSPORT", _ANY_ID),
+    (r"(?:운전)?면허(?:증)?(?:번호)?|driver'?s? licen[sc]e(?: ?(?:number|no))?|dl(?: ?(?:number|no))?", "DRIVER_LICENSE", _digits(4, 16)),
+    (r"ssn|social security(?: ?(?:number|no))?", "SSN", _digits(4, 9)),
+    (r"nino|national insurance(?: ?(?:number|no))?", "NINO", _ANY_ID),
+    (r"nric|fin|nric ?/ ?fin", "NRIC", _ANY_ID),
+    (r"(?:은행 ?)?계좌(?:번호)?|환불계좌|입금계좌|(?:bank )?account ?(?:number|no)|bban", "ACCOUNT", _digits(6, 20)),
+    (r"iban", "IBAN", _ANY_ID),
+    (r"(?:routing|aba)(?: ?(?:number|no))?|bank routing number", "ROUTING_NO", _digits(9, 9)),
+    (r"(?:신용|체크)?카드 ?번호|(?:credit |debit )?card ?(?:number|no)", "CARD", _digits(4, 19)),
+    (r"cv[cv]2?|(?:credit card )?security code|보안코드", "CARD_SECRET", _digits(3, 4)),
+    (r"비밀번호|패스워드|password|(?:account )?pin|passcode|api ?key", "SECRET", _shape(r"\S{4,80}")),
+    (r"(?:고객|회원|예금주|수취인|수령인|주문자|신청인|계약자|담당자|직원|사원|환자|가입자|대출자|보증인|받는 ?(?:분|사람)|보낸 ?(?:분|사람))?(?: ?성?명|이름|성함)|(?:예금주|수취인|수령인|주문자|신청인|계약자|담당자|피보험자|가입자|채무자)"
+     r"|(?:full |first |last |middle |given |family |customer |client |employee |account |cardholder |borrower |patient |contact |sur)?name|(?:account|card|policy) ?holder|borrower|beneficiary|cardholder", "PERSON",
+     lambda v: bool(_HANGUL_NAME.fullmatch(v)) and not _OTHER_TITLE.search(v)),
+    (r"(?:휴대폰|휴대전화|핸드폰|전화|연락처|전화번호|휴대폰번호|휴대전화번호|핸드폰번호|자택전화|직장전화|hp)(?: ?번호)?|(?:mobile|cell|home|work|contact)? ?(?:phone|tel|telephone|mobile)(?: ?(?:number|no))?", "PHONE", _digits(8, 15)),
+    (r"(?:이메일|메일|전자우편)(?: ?주소)?|e-?mail(?: ?address)?", "EMAIL", lambda v: "@" in v),
+    (r"생년월일|생일|출생일|date of birth|dob|birth ?date|birthday", "BIRTH_DATE", _digits(5, 8)),
+    (r"(?:자택|배송지?|거주지|집|직장|수령지?)? ?주소|배송지|거주지|(?:street |home |mailing |billing |shipping )?address", "ADDRESS", lambda v: len(v) >= 5 and "@" not in v),
+    (r"차량 ?번호|(?:license )?plate(?: ?(?:number|no))?|vin", "VEHICLE", _digits(3, 17)),
+    (r"(?:고객|회원)(?: ?번호| ?id| ?코드)|(?:customer|client|member|user) ?(?:id|number|no)", "CUSTOMER_ID", _ANY_ID),
+    (r"사번|사원번호|직원번호|(?:employee|staff) ?(?:id|number|no)", "EMPLOYEE_ID", _ANY_ID),
+    (r"주문 ?번호|order ?(?:id|number|no)", "ORDER_NO", _ANY_ID),
+    (r"운송장(?: ?번호)?|송장 ?번호|tracking ?(?:id|number|no)", "TRACKING_NO", _ANY_ID),
+    (r"ip(?:v[46])?(?: ?(?:주소|address))?", "IP", _shape(r"[\da-fA-F.:]{7,39}")),
+    (r"신용(?:점수|평점|등급)|(?:credit|fico) ?score", "CREDIT_SCORE", _digits(1, 4)),
+    (r"(?:연|월)?소득|연봉|급여|월급|(?:annual |monthly )?(?:salary|income)", "INCOME", _MONEY),
+    (r"대출(?:금액|잔액|금)?|채무(?:액)?|loan(?: ?(?:amount|balance))?|debt", "LOAN", _MONEY),
+    (r"잔액|잔고|예금잔액|(?:account )?balance", "ASSET", _MONEY),
+    (r"연체(?:금|액|금액|일수|횟수)?|(?:days )?(?:overdue|past due)|arrears", "DELINQUENCY", _MONEY),
+    (r"병명|진단명|질병|상병명|diagnosis|medical condition", "HEALTH", lambda v: 2 <= len(v) <= 60),
+    (r"직장(?:명)?|회사(?:명)?|근무처|employer|occupation", "JOB", lambda v: 2 <= len(v) <= 60),
+))
+_MAX_COLUMNS = 200
+
+
+def _cells(line: str, base: int, sep: str) -> list[tuple[int, int]] | None:
+    """칸의 (시작, 끝) 위치. 따옴표로 묶은 칸 안의 구분자는 나누지 않는다."""
+    out, i, n = [], 0, len(line)
+    while True:
+        j = i
+        while j < n and line[j] in " \t" and line[j] != sep:
+            j += 1
+        if j < n and line[j] == '"':
+            k = j + 1
+            while k < n and (line[k] != '"' or line[k:k + 2] == '""'):
+                k += 2 if line[k:k + 2] == '""' else 1
+            if k >= n:
+                return None
+            out.append((base + j + 1, base + k))
+            i = line.find(sep, k)
+        else:
+            k = line.find(sep, i)
+            a, b = i, n if k < 0 else k
+            while a < b and line[a].isspace():
+                a += 1
+            while b > a and line[b - 1].isspace():
+                b -= 1
+            out.append((base + a, base + b))
+            i = k
+        if i < 0 or len(out) > _MAX_COLUMNS:
+            return out
+        i += 1
+
+
+def _is_title(value: str) -> bool:
+    value = re.sub(r"[\s_\\]+", " ", value).strip()
+    return len(value) <= 40 and any(p.fullmatch(value) for p, _, _ in _COLUMNS)
+
+
+def _pairs(text: str, cells: list[tuple[int, int]], head: dict) -> list[tuple[int, int]] | None:
+    """'성명 | 홍길동 | 연락처 | 010-...'처럼 제목과 값이 번갈아 나오는 줄이면 (제목, 값) 칸 번호."""
+    filled = [i for i, (a, b) in enumerate(cells) if a < b]
+    if not head or len(filled) % 2 or any(i in head for i in filled[1::2]) or len(head) * 2 < len(filled):
+        return None
+    if any(i not in head and len(text[slice(*cells[i])]) > 25 for i in filled[::2]):
+        return None
+    return [(k, v) for k, v in zip(filled[::2], filled[1::2]) if k in head]
+
+
+def _header(text: str, cells: list[tuple[int, int]]) -> dict[int, tuple[str, Callable[[str], bool], str]]:
+    found = {}
+    for i, (a, b) in enumerate(cells):
+        if not 1 < b - a <= 40:
+            continue
+        title = re.sub(r"[\s_\\]+", " ", text[a:b].strip("*# ")).strip().rstrip(".")
+        for pattern, kind, shape in _COLUMNS:
+            if pattern.fullmatch(title):
+                found[i] = kind, shape, title
+                break
+    return found
+
+
+def find_tables(text: str, allowed: set[str], ko: bool) -> Iterator[Match]:
+    columns: dict = {}
+    sep, width = "", 0
+    pos = 0
+    for line in text.split("\n"):
+        base, pos = pos, pos + len(line) + 1
+        side = next((s for s in "\t|" if s in line), "")
+        if side:
+            row = _cells(line, base, side) or []
+            titles = _header(text, row)
+            pairs = _pairs(text, row, titles)
+            if pairs:
+                for k, v in pairs:
+                    (kind, shape, title), (a, b) = titles[k], row[v]
+                    if kind in allowed and shape(text[a:b]):
+                        yield Match(kind, a, b, True, f"'{title}' 칸의 값" if ko else f"value next to '{title}'", 90)
+                columns = {}
+                continue
+        if columns:
+            if re.fullmatch(r"[\s|:+-]+", line) and "-" in line:
+                continue  # 마크다운 표의 구분선
+            cells = _cells(line, base, sep) if sep in line or width == 1 else None
+            if cells and abs(len(cells) - width) <= 1:
+                again = _header(text, cells)
+                if len(again) < 2:
+                    for i, (kind, shape, title) in columns.items():
+                        if i < len(cells):
+                            a, b = cells[i]
+                            if a < b and shape(text[a:b]) and not _is_title(text[a:b]):
+                                yield Match(kind, a, b, True, f"'{title}' 열의 값" if ko else f"value in the '{title}' column", 90)
+                    continue
+            columns = {}
+        for s in "\t|,":
+            if line.count(s) < 1:
+                continue
+            cells = _cells(line, base, s)
+            head = _header(text, cells) if cells else {}
+            # 열 제목이 하나뿐이면 문장일 수 있어, 모든 칸이 짧을 때만 표로 본다.
+            if any(_SENTENCE.search(text[a:b]) for a, b in cells or ()):
+                continue
+            if len(head) >= 2 or head and s != "," and all(b - a <= 25 for a, b in cells):
+                columns = {i: v for i, v in head.items() if v[0] in allowed}
+                sep, width = s, len(cells)
+                break

@@ -26,6 +26,8 @@ def load_tools(names):
         s = finpii.Scanner()
         tools["finpii (확정)"] = lambda t: [(e.type, e.start, e.end) for e in s.scan(t).confirmed]
         tools["finpii (확정+의심)"] = lambda t: [(e.type, e.start, e.end) for e in s.scan(t).entities]
+        more = finpii.Scanner(thorough=True)
+        tools["finpii (꼼꼼히)"] = lambda t: [(e.type, e.start, e.end) for e in more.scan(t).entities]
     if "ko-pii" in names:
         from ko_pii.detect import detect_all
         ko = {"DT_BIRTH": "BIRTH_DATE"}

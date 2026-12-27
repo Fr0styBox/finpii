@@ -4,17 +4,21 @@ import re
 import unicodedata
 from bisect import bisect_left
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Iterable, Literal
 
-from . import kr, sg, uk, us
+from . import kr, sg, thorough as _thorough, uk, us
 from .common import IDENTITY
+from .files import read_file
 from .llm import LLM, find_missed, judge_suspects
 from .policy import Policy
 from .rules import Match, Rule
+from .tables import find_tables
 from .types import Entity, Result, Status
 
 Mode = Literal["rules", "hybrid", "llm"]
 PACKS: dict[str, tuple[Rule, ...]] = {"kr": kr.RULES, "sg": sg.RULES, "uk": uk.RULES, "us": us.RULES}
+THOROUGH = {"kr": _thorough.KOREAN, "sg": _thorough.ENGLISH, "uk": _thorough.ENGLISH, "us": _thorough.ENGLISH}
 ALIASES = {"gb": "uk", "usa": "us"}
 
 # 전각 숫자·영문·기호와 여러 대시·공백을 1:1로 바꾼다. 길이가 같아 위치가 유지된다.
@@ -82,6 +86,29 @@ def _resolve(matches: Iterable[Match]) -> list[Match]:
     return kept
 
 
+# 주소 뒤에 이어지는 부분: ' (성건동)', ', London, SE1 1BB, UK'
+_ADDRESS_TAIL = {
+    "ko": re.compile(r"\s?\([가-힣\d][가-힣A-Za-z\d ,]{1,24}\)"),
+    "en": re.compile(r"(?:,?[ ](?:West|East|North|South|[NSEW]{1,2})(?![A-Za-z]))?(?:,[ ]?(?:\d{4,5}(?![\d-])|[A-Z]{1,2}\d[A-Z\d]?[ ]\d[A-Z]{2}|[A-Z]\d[A-Z][ ]?\d[A-Z]\d"
+                     r"|[A-ZÀ-ÖØ-Þ][\w'’.À-ÿ-]{1,24}(?:[ ][A-ZÀ-ÖØ-Þ][\w'’.À-ÿ-]{0,24}){0,2}(?:[ ]\d{5}(?:-\d{4})?|[ ][A-Z]{1,2}\d[A-Z\d]?[ ]\d[A-Z]{2})?)(?![A-Za-z\d])){0,4}"),
+}
+
+
+def _extend_addresses(text: str, kept: list[Match], language: str) -> list[Match]:
+    """주소를 뒤따르는 동 이름, 도시, 우편번호까지 넓힌다. 다음 항목과는 겹치지 않게 한다."""
+    out: list[Match] = []
+    for i, m in enumerate(kept):
+        if out and m.start < out[-1].end:
+            continue  # 꼼꼼히 찾기의 약한 후보가 주소에 포함됐다
+        if m.type == "ADDRESS":
+            following = next((k.start for k in kept[i + 1:i + 8] if k.confirmed or k.priority >= 10), len(text))
+            tail = _ADDRESS_TAIL[language].match(text, m.end, min(following, m.end + 120))
+            if tail and tail.end() > m.end:
+                m = m._replace(end=tail.end())
+        out.append(m)
+    return out
+
+
 class Scanner:
     """여러 문서에 재사용할 수 있는 스캐너. 상태를 바꾸지 않아 스레드 간 공유가 가능하다.
 
@@ -90,10 +117,11 @@ class Scanner:
       rules  - 규칙만 사용. 네트워크를 쓰지 않는다.
       hybrid - 규칙이 '의심'으로 분류한 항목만 LLM이 판단한다.
       llm    - hybrid에 더해, 규칙이 놓친 항목도 LLM이 찾는다. 새로 찾은 항목은 '의심'이다.
+    thorough: 근거가 약한 후보도 모두 '의심'으로 올린다. 놓치는 것이 줄지만 오탐이 크게 늘어난다.
     """
 
     def __init__(self, country: str = "kr", policy: Policy | None = None, mode: Mode = "rules",
-                 llm: LLM | None = None, extra_rules: Iterable[Rule] = ()):
+                 llm: LLM | None = None, extra_rules: Iterable[Rule] = (), thorough: bool = False):
         country = ALIASES.get(country.lower(), country.lower())
         if country not in PACKS:
             raise ValueError(f"지원하지 않는 국가입니다: {country} (지원: {', '.join(PACKS)})")
@@ -104,7 +132,7 @@ class Scanner:
         self.policy = policy or Policy.builtin(country)
         self.country = country
         self.mode, self.llm = mode, llm
-        self.rules = (*PACKS[country], *extra_rules)
+        self.rules = (*PACKS[country], *(THOROUGH[country] if thorough else ()), *extra_rules)
         unknown = {r.type for r in self.rules} - self.policy.types.keys()
         if unknown:
             raise ValueError(f"정책에 등급이 없는 유형입니다: {sorted(unknown)}")
@@ -112,12 +140,13 @@ class Scanner:
     def scan(self, text: str) -> Result:
         norm = _normalize(text)
         found = [m for rule in self.rules if not rule.needs_identity for m in rule.find(norm.text, ())]
+        found += find_tables(norm.text, set(self.policy.types), self.policy.language == "ko")
         found += _repeat_names(norm.text, _resolve(found))
         identities = [(m.start, m.end) for m in _resolve(found) if m.confirmed and m.type in IDENTITY]
         found += [m for rule in self.rules if rule.needs_identity for m in rule.find(norm.text, identities)]
 
         entities = []
-        for m in _resolve(found):
+        for m in _extend_addresses(norm.text, _resolve(found), "ko" if self.country == "kr" else "en"):
             start, end = norm.span(m.start, m.end)
             e = Entity(m.type, start, end, text[start:end],
                        Status.CONFIRMED if m.confirmed else Status.SUSPECTED, m.reason)
@@ -129,6 +158,22 @@ class Scanner:
             if self.mode == "llm":
                 find_missed(result, self.llm, self.policy)
         return result
+
+    def scan_file(self, path: str | Path) -> Result:
+        """PDF, 엑셀, 워드, 한글 등의 파일에서 텍스트를 뽑아 검사한다.
+
+        위치(start, end)와 redact()는 원본 파일이 아니라 뽑아낸 텍스트(result.text) 기준이다.
+        읽지 못한 부분(스캔한 쪽, 그림)은 result.warnings에 남는다.
+        """
+        document = read_file(path)
+        result = self.scan(document.text)
+        result.warnings[:0] = document.warnings
+        return result
+
+
+def scan_file(path: str | Path, **options) -> Result:
+    """파일 하나를 검사한다. 옵션은 :class:`Scanner`와 같다."""
+    return Scanner(**options).scan_file(path)
 
 
 def scan(text: str, **options) -> Result:
