@@ -14,7 +14,7 @@ from .policy import Policy
 def _parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="finpii", description="문서의 개인정보를 찾아 1~3등급으로 분류합니다.")
     p.add_argument("file", nargs="?", default="-", help="UTF-8 텍스트 파일. 생략하거나 -이면 표준 입력")
-    p.add_argument("--country", choices=("kr", "sg", "uk"), default="kr", help="문서의 나라 (기본: kr)")
+    p.add_argument("--country", choices=("kr", "sg", "uk", "us"), default="kr", help="문서의 나라 (기본: kr)")
     out = p.add_mutually_exclusive_group()
     out.add_argument("--json", action="store_true", help="JSON으로 출력")
     out.add_argument("--redact", action="store_true", help="찾은 값을 가린 문서를 출력")

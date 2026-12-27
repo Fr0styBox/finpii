@@ -1,0 +1,379 @@
+{
+  "id": "us@2026.12",
+  "country": "us",
+  "language": "en",
+  "title": "United States default policy",
+  "checked_on": "2026-12-27",
+  "notes": [
+    "US law does not define levels 1 to 3 for these items. The levels are this project's own scheme.",
+    "There is no single federal privacy law. This policy combines federal rules and California law; other states may differ.",
+    "grounds=listed: the cited text names this kind of item as sensitive. interpreted: this project's reading. custom: changed by the user.",
+    "CCPA (ae)(1)(B) covers account and card numbers in combination with a code or password that allows access."
+  ],
+  "sources": [
+    {
+      "title": "California Consumer Privacy Act, Cal. Civ. Code 1798.140",
+      "version": "effective 2025-01-01 text",
+      "url": "https://cppa.ca.gov/regulations/pdf/ccpa_statute.pdf"
+    },
+    {
+      "title": "FTC Safeguards Rule, 16 CFR 314.2",
+      "url": "https://www.ecfr.gov/current/title-16/section-314.2"
+    },
+    {
+      "title": "HIPAA Privacy Rule, 45 CFR 164.514",
+      "url": "https://www.ecfr.gov/current/title-45/section-164.514"
+    },
+    {
+      "title": "NIST SP 800-122, Guide to Protecting the Confidentiality of PII",
+      "url": "https://nvlpubs.nist.gov/nistpubs/Legacy/SP/nistspecialpublication800-122.pdf"
+    },
+    {
+      "title": "IRS, Internal Revenue Manual 3.21.263 (ITIN format)",
+      "url": "https://www.irs.gov/irm/part3/irm_03-021-263r"
+    }
+  ],
+  "types": {
+    "SSN": {
+      "label": "Social Security number",
+      "level": 1,
+      "category": "National identifier",
+      "basis": [
+        "CCPA, Cal. Civ. Code 1798.140(ae)(1)(A)",
+        "NIST SP 800-122, section 3.2.3"
+      ],
+      "grounds": "listed"
+    },
+    "ITIN": {
+      "label": "Taxpayer ID (ITIN)",
+      "level": 1,
+      "category": "National identifier",
+      "basis": [
+        "IRS IRM 3.21.263"
+      ],
+      "grounds": "interpreted"
+    },
+    "HEALTH_ID": {
+      "label": "Health record or plan number",
+      "level": 1,
+      "category": "Health",
+      "basis": [
+        "HIPAA de-identification rule, 45 CFR 164.514(b)(2)(i)(H)-(I)"
+      ],
+      "grounds": "interpreted"
+    },
+    "ROUTING_NO": {
+      "label": "Bank routing number",
+      "level": 3,
+      "category": "Indirect identifier",
+      "basis": [],
+      "grounds": "interpreted"
+    },
+    "DRIVER_LICENSE": {
+      "label": "Driver's license or state ID",
+      "level": 1,
+      "category": "National identifier",
+      "basis": [
+        "CCPA, Cal. Civ. Code 1798.140(ae)(1)(A)"
+      ],
+      "grounds": "listed"
+    },
+    "HEALTH": {
+      "label": "Health information",
+      "level": 1,
+      "category": "Health",
+      "basis": [
+        "CCPA, Cal. Civ. Code 1798.140(ae)(2)(B)"
+      ],
+      "grounds": "listed"
+    },
+    "SENSITIVE": {
+      "label": "Union or criminal record",
+      "level": 1,
+      "category": "Special category",
+      "basis": [
+        "CCPA, Cal. Civ. Code 1798.140(ae)(1)(D)"
+      ],
+      "grounds": "interpreted"
+    },
+    "SECRET": {
+      "label": "Password or code",
+      "level": 1,
+      "category": "Credentials",
+      "basis": [
+        "CCPA, Cal. Civ. Code 1798.140(ae)(1)(B)"
+      ],
+      "grounds": "listed"
+    },
+    "ACCESS_CODE": {
+      "label": "Door or gate code",
+      "level": 1,
+      "category": "Credentials",
+      "basis": [],
+      "grounds": "interpreted"
+    },
+    "CARD": {
+      "label": "Card number",
+      "level": 1,
+      "category": "Financial",
+      "basis": [
+        "CCPA, Cal. Civ. Code 1798.140(ae)(1)(B)",
+        "GLBA Safeguards Rule, 16 CFR 314.2(o)"
+      ],
+      "grounds": "interpreted"
+    },
+    "CARD_SECRET": {
+      "label": "Card expiry or CVC",
+      "level": 1,
+      "category": "Financial",
+      "basis": [
+        "CCPA, Cal. Civ. Code 1798.140(ae)(1)(B)"
+      ],
+      "grounds": "listed"
+    },
+    "ACCOUNT": {
+      "label": "Bank account",
+      "level": 1,
+      "category": "Financial",
+      "basis": [
+        "NIST SP 800-122, section 3.2.3",
+        "CCPA, Cal. Civ. Code 1798.140(ae)(1)(B)"
+      ],
+      "grounds": "listed"
+    },
+    "IBAN": {
+      "label": "IBAN",
+      "level": 1,
+      "category": "Financial",
+      "basis": [
+        "NIST SP 800-122, section 3.2.3"
+      ],
+      "grounds": "interpreted"
+    },
+    "LOAN": {
+      "label": "Loan or debt",
+      "level": 1,
+      "category": "Financial",
+      "basis": [
+        "GLBA Safeguards Rule, 16 CFR 314.2(o)"
+      ],
+      "grounds": "interpreted"
+    },
+    "DELINQUENCY": {
+      "label": "Arrears or default",
+      "level": 1,
+      "category": "Financial",
+      "basis": [
+        "GLBA Safeguards Rule, 16 CFR 314.2(o)"
+      ],
+      "grounds": "interpreted"
+    },
+    "CREDIT_SCORE": {
+      "label": "Credit score",
+      "level": 1,
+      "category": "Financial",
+      "basis": [
+        "GLBA Safeguards Rule, 16 CFR 314.2(o)"
+      ],
+      "grounds": "interpreted"
+    },
+    "INCOME": {
+      "label": "Income",
+      "level": 1,
+      "category": "Financial",
+      "basis": [
+        "GLBA Safeguards Rule, 16 CFR 314.2(o)"
+      ],
+      "grounds": "interpreted"
+    },
+    "ASSET": {
+      "label": "Assets or balance",
+      "level": 1,
+      "category": "Financial",
+      "basis": [
+        "GLBA Safeguards Rule, 16 CFR 314.2(o)"
+      ],
+      "grounds": "interpreted"
+    },
+    "DEBT_RELIEF": {
+      "label": "Bankruptcy or debt arrangement",
+      "level": 1,
+      "category": "Financial",
+      "basis": [
+        "GLBA Safeguards Rule, 16 CFR 314.2(o)"
+      ],
+      "grounds": "interpreted"
+    },
+    "INSURANCE": {
+      "label": "Insurance",
+      "level": 1,
+      "category": "Financial",
+      "basis": [
+        "GLBA Safeguards Rule, 16 CFR 314.2(o)"
+      ],
+      "grounds": "interpreted"
+    },
+    "WALLET": {
+      "label": "Crypto wallet address",
+      "level": 1,
+      "category": "Financial",
+      "basis": [],
+      "grounds": "interpreted"
+    },
+    "CRYPTO_ASSET": {
+      "label": "Crypto holdings or trades",
+      "level": 1,
+      "category": "Financial",
+      "basis": [
+        "GLBA Safeguards Rule, 16 CFR 314.2(o)"
+      ],
+      "grounds": "interpreted"
+    },
+    "WALLET_SECRET": {
+      "label": "Wallet key or recovery phrase",
+      "level": 1,
+      "category": "Credentials",
+      "basis": [],
+      "grounds": "interpreted"
+    },
+    "PASSPORT": {
+      "label": "Passport number",
+      "level": 1,
+      "category": "National identifier",
+      "basis": [
+        "CCPA, Cal. Civ. Code 1798.140(ae)(1)(A)"
+      ],
+      "grounds": "listed"
+    },
+    "PERSON": {
+      "label": "Name",
+      "level": 2,
+      "category": "Identity and contact",
+      "basis": [
+        "HIPAA de-identification rule, 45 CFR 164.514(b)(2)(i)(A)"
+      ],
+      "grounds": "interpreted"
+    },
+    "ADDRESS": {
+      "label": "Address",
+      "level": 2,
+      "category": "Identity and contact",
+      "basis": [
+        "HIPAA de-identification rule, 45 CFR 164.514(b)(2)(i)(B)"
+      ],
+      "grounds": "interpreted"
+    },
+    "PHONE": {
+      "label": "Phone number",
+      "level": 2,
+      "category": "Identity and contact",
+      "basis": [
+        "HIPAA de-identification rule, 45 CFR 164.514(b)(2)(i)(D)"
+      ],
+      "grounds": "interpreted"
+    },
+    "EMAIL": {
+      "label": "Email",
+      "level": 2,
+      "category": "Identity and contact",
+      "basis": [
+        "HIPAA de-identification rule, 45 CFR 164.514(b)(2)(i)(F)"
+      ],
+      "grounds": "interpreted"
+    },
+    "BIRTH_DATE": {
+      "label": "Date of birth",
+      "level": 2,
+      "category": "Identity and contact",
+      "basis": [
+        "HIPAA de-identification rule, 45 CFR 164.514(b)(2)(i)(C)"
+      ],
+      "grounds": "interpreted"
+    },
+    "JOB": {
+      "label": "Employment",
+      "level": 2,
+      "category": "Personal details",
+      "basis": [],
+      "grounds": "interpreted"
+    },
+    "VEHICLE": {
+      "label": "Vehicle number",
+      "level": 2,
+      "category": "Personal details",
+      "basis": [
+        "HIPAA de-identification rule, 45 CFR 164.514(b)(2)(i)(L)"
+      ],
+      "grounds": "interpreted"
+    },
+    "CUSTOMER_ID": {
+      "label": "Customer number",
+      "level": 3,
+      "category": "Indirect identifier",
+      "basis": [
+        "GLBA Safeguards Rule, 16 CFR 314.2(o)"
+      ],
+      "grounds": "interpreted"
+    },
+    "EMPLOYEE_ID": {
+      "label": "Staff number",
+      "level": 3,
+      "category": "Indirect identifier",
+      "basis": [],
+      "grounds": "interpreted"
+    },
+    "ORDER_NO": {
+      "label": "Order number",
+      "level": 3,
+      "category": "Indirect identifier",
+      "basis": [],
+      "grounds": "interpreted"
+    },
+    "TRACKING_NO": {
+      "label": "Tracking number",
+      "level": 3,
+      "category": "Indirect identifier",
+      "basis": [],
+      "grounds": "interpreted"
+    },
+    "WALLET_TAG": {
+      "label": "Crypto deposit tag",
+      "level": 3,
+      "category": "Indirect identifier",
+      "basis": [],
+      "grounds": "interpreted"
+    },
+    "TXID": {
+      "label": "Transaction hash",
+      "level": 3,
+      "category": "Indirect identifier",
+      "basis": [],
+      "grounds": "interpreted"
+    },
+    "IP": {
+      "label": "IP address",
+      "level": 3,
+      "category": "Online identifier",
+      "basis": [
+        "HIPAA de-identification rule, 45 CFR 164.514(b)(2)(i)(O)"
+      ],
+      "grounds": "interpreted"
+    },
+    "MAC": {
+      "label": "MAC address",
+      "level": 3,
+      "category": "Online identifier",
+      "basis": [
+        "HIPAA de-identification rule, 45 CFR 164.514(b)(2)(i)(M)"
+      ],
+      "grounds": "interpreted"
+    },
+    "BUSINESS_NO": {
+      "label": "Business number",
+      "level": 3,
+      "category": "Indirect identifier",
+      "basis": [],
+      "grounds": "interpreted"
+    }
+  }
+}

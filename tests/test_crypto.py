@@ -16,7 +16,7 @@ def found(text, **kw):
     return {(e.type, e.text): e.status.value for e in scan(text, **kw).entities}
 
 
-@pytest.mark.parametrize("country", ["kr", "sg", "uk"])
+@pytest.mark.parametrize("country", ["kr", "sg", "uk", "us"])
 @pytest.mark.parametrize("address", WALLETS)
 def test_wallet_addresses(address, country):
     assert found(f"출금 {address} 완료", country=country) == {("WALLET", address): "confirmed"}

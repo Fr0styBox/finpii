@@ -6,7 +6,7 @@ from bisect import bisect_left
 from dataclasses import dataclass
 from typing import Iterable, Literal
 
-from . import kr, sg, uk
+from . import kr, sg, uk, us
 from .common import IDENTITY
 from .llm import LLM, find_missed, judge_suspects
 from .policy import Policy
@@ -14,8 +14,8 @@ from .rules import Match, Rule
 from .types import Entity, Result, Status
 
 Mode = Literal["rules", "hybrid", "llm"]
-PACKS: dict[str, tuple[Rule, ...]] = {"kr": kr.RULES, "sg": sg.RULES, "uk": uk.RULES}
-ALIASES = {"gb": "uk"}
+PACKS: dict[str, tuple[Rule, ...]] = {"kr": kr.RULES, "sg": sg.RULES, "uk": uk.RULES, "us": us.RULES}
+ALIASES = {"gb": "uk", "usa": "us"}
 
 # 전각 숫자·영문·기호와 여러 대시·공백을 1:1로 바꾼다. 길이가 같아 위치가 유지된다.
 _WIDTH = {c: c - 0xFEE0 for c in range(0xFF01, 0xFF5F)}
@@ -85,7 +85,7 @@ def _resolve(matches: Iterable[Match]) -> list[Match]:
 class Scanner:
     """여러 문서에 재사용할 수 있는 스캐너. 상태를 바꾸지 않아 스레드 간 공유가 가능하다.
 
-    country: kr(한국), sg(싱가포르), uk(영국, gb도 가능). 규칙과 기본 등급 정책이 함께 바뀐다.
+    country: kr(한국), sg(싱가포르), uk(영국, gb도 가능), us(미국). 규칙과 기본 등급 정책이 함께 바뀐다.
     mode:
       rules  - 규칙만 사용. 네트워크를 쓰지 않는다.
       hybrid - 규칙이 '의심'으로 분류한 항목만 LLM이 판단한다.

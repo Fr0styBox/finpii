@@ -1,4 +1,4 @@
-"""영어 문서에 공통으로 쓰는 규칙. 싱가포르와 영국 규칙이 함께 쓴다."""
+"""영어 문서에 공통으로 쓰는 규칙. 싱가포르, 영국, 미국 규칙이 함께 쓴다."""
 from __future__ import annotations
 
 import re
@@ -96,7 +96,7 @@ def english_rules(currency: str, plain_number: str) -> tuple[Rule, ...]:
         Rule("PERSON", re.compile(rf"(?:^|\n)[ \t]*(?:Dear|Hi|Hello) (?P<v>{NAME}|{_WORD})(?=[,!\n])"), person("name in a greeting"), 50),
         Rule("PERSON", re.compile(rf"(?i:my name is|i am|this is|i'm) (?P<v>{NAME})(?![A-Za-z])"), person("self-introduction"), 50),
         Rule("PERSON", re.compile(
-            rf"(?<![A-Za-z])(?P<v>{NAME}|{_CAPS_NAME})(?=\s?[(,|]\s?(?:(?:NRIC|FIN|NINO|DOB|tel|email|mobile|HP)\b|\+\d{{2}}|[A-Za-z0-9._%+-]{{1,64}}@|[STFGM]\d{{7}}[A-Z]))"),
+            rf"(?<![A-Za-z])(?P<v>{NAME}|{_CAPS_NAME})(?=\s?[(,|]\s?(?:(?:NRIC|FIN|NINO|SSN|DOB|tel|email|mobile|HP)\b|\+\d{{2}}|[A-Za-z0-9._%+-]{{1,64}}@|[STFGM]\d{{7}}[A-Z]))"),
              person("name next to an identifier"), 49),
 
         Rule("PERSON", re.compile(rf"(?<![A-Za-z]){_WORD}(?: (?:{_WORD}|[A-Z]\.)){{1,2}}(?![A-Za-z])"), _bare, 10),
@@ -122,20 +122,20 @@ def english_rules(currency: str, plain_number: str) -> tuple[Rule, ...]:
 
         *crypto_facts("en"),
         *f("CREDIT_SCORE", "credit score value",
-           r"(?:credit (?:score|rating)|(?:experian|equifax|transunion|clearscore|credit bureau|CBS) (?:credit )?(?:score|rating))" + _GAP + r"(?P<v>\d{3,4})(?![\d,]|\.\d)"),
+           r"(?:credit (?:score|rating)|FICO(?: (?:score )?(?:8|9|10)(?!\d))?(?: score)?|VantageScore(?: [34]\.0)?|(?:experian|equifax|transunion|clearscore|credit bureau|CBS) (?:credit )?(?:score|rating))" + _GAP + r"(?P<v>\d{3,4})(?!\d|[.,]\d)"),
         *f("LOAN", "loan or debt amount",
            rf"(?:mortgage|(?:home|personal|car|student|renovation|business) loan|loan|overdraft|outstanding (?:balance|debt|amount)|debts?|owes?|card balance){_GAP}(?P<v>{money})"),
         *f("DELINQUENCY", "arrears or default",
            r"(?P<v>\d{1,3} (?:days|months|weeks) (?:overdue|past due|late|in arrears))",
            r"(?P<v>missed \d{1,2} (?:\w+ )?(?:re)?payments?)",
            rf"arrears{_GAP}(?P<v>{money})",
-           r"(?P<v>defaulted on (?:\w+ ){0,3}(?:loan|mortgage|payment|card|debt)|county court judge?ment|\bCCJs?\b)"),
+           r"(?P<v>charged off|sent to collections|in foreclosure|defaulted on (?:\w+ ){0,3}(?:loan|mortgage|payment|card|debt)|county court judge?ment|\bCCJs?\b)"),
         *f("INCOME", "income amount",
            rf"(?:salary|(?:annual|monthly|gross|net|household|yearly) (?:income|pay|salary)|income|wages?|bonus|take-home pay|commission){_GAP}(?P<v>{money})"),
         *f("ASSET", "asset or balance amount",
-           rf"(?:account balance|available balance|savings|net worth|portfolio(?: value)?|investments?|holdings|CPF balance|pension(?: pot)?|deposit balance){_GAP}(?P<v>{money})"),
+           rf"(?:account balance|available balance|savings|net worth|401\(k\)(?: balance)?|(?:Roth )?IRA(?: balance)?|brokerage account|portfolio(?: value)?|investments?|holdings|CPF balance|pension(?: pot)?|deposit balance){_GAP}(?P<v>{money})"),
         *f("DEBT_RELIEF", "bankruptcy or debt arrangement",
-           r"(?P<v>(?:declared|undischarged|adjudged|made) bankrupt|bankruptcy (?:order|application|petition)|individual voluntary arrangement|debt relief order|debt management plan|debt repayment scheme|(?-i:\bIVA\b))"),
+           r"(?P<v>(?:declared|undischarged|adjudged|made) bankrupt|(?:filed (?:for )?)?chapter (?:7|11|13)(?: bankruptcy)?|filed (?:for )?bankruptcy|bankruptcy (?:order|application|petition)|individual voluntary arrangement|debt relief order|debt management plan|debt repayment scheme|(?-i:\bIVA\b))"),
         *f("INSURANCE", "insurance amount",
            rf"(?:insurance (?:claim|payout|premium)|claim (?:amount|payout)|sum assured|premium){_GAP}(?P<v>{money})"),
         *f("HEALTH", "medical condition",

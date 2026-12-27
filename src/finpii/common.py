@@ -199,7 +199,7 @@ def common_rules(lang: str) -> tuple[Rule, ...]:
 
 # 이 유형이 확정되면 주변의 신용·건강 정보를 '특정 개인의 정보'로 본다.
 IDENTITY = {"RRN", "FRN", "PASSPORT", "DRIVER_LICENSE", "PERSON", "PHONE", "EMAIL", "ACCOUNT", "CARD", "CUSTOMER_ID",
-            "BIRTH_DATE", "CI", "CUSTOMS_ID", "NRIC", "CPF_NO", "NINO", "NHS_NO", "TAX_ID", "IBAN", "WALLET"}
+            "BIRTH_DATE", "CI", "CUSTOMS_ID", "NRIC", "CPF_NO", "SSN", "ITIN", "HEALTH_ID", "NINO", "NHS_NO", "TAX_ID", "IBAN", "WALLET"}
 
 _GENERAL = {
     "ko": (re.compile(r"\s*(?:점|등급|원|회|%)?\s*(?:이상|이하|미만|초과|까지|부터|이내|한도|대상)"),

@@ -110,3 +110,9 @@ def test_loan_counselling_record():
     assert got == {("PERSON", "정하윤"), ("PERSON", "김민수"), ("RRN", "850302-1234567"), ("CREDIT_SCORE", "812점"), ("INCOME", "6,200만원"),
                    ("LOAN", "1억 8천만원"), ("DEBT_RELIEF", "개인회생 신청"), ("JOB", "한빛물산")}
     assert "최대 5천만원" in r.redact()
+
+
+def test_punctuation_after_address_and_plate():
+    from finpii import scan
+    for text, kind in (("주소: 세종대로 110, 3층", "ADDRESS"), ("주소: 세종대로 110.", "ADDRESS"), ("차량 12가 3456, 흰색", "VEHICLE")):
+        assert kind in [e.type for e in scan(text).entities], text

@@ -5,13 +5,13 @@ build-backend = "hatchling.build"
 [project]
 name = "finpii"
 version = "0.1.0"
-description = "Find and grade personal data in finance, e-commerce and crypto documents (Korea, Singapore, UK)"
+description = "Find and grade personal data in finance, e-commerce and crypto documents (Korea, Singapore, UK, US)"
 readme = "README.md"
 requires-python = ">=3.10"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
 dependencies = []
-keywords = ["pii", "privacy", "fintech", "e-commerce", "crypto", "korean", "singapore", "uk", "개인정보"]
+keywords = ["pii", "privacy", "fintech", "e-commerce", "crypto", "korean", "singapore", "uk", "us", "개인정보"]
 
 [project.scripts]
 finpii = "finpii.cli:main"

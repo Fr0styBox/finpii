@@ -69,10 +69,10 @@ def test_custom_rule():
 HOSTILE = ["", "\n", "1" * 50_000, "1-" * 25_000, "1 " * 25_000, "1억 " * 15_000, "a@" * 25_000, "가" * 50_000, "대출 " * 15_000,
            "서울 강남구 " * 8_000, "a." * 25_000 + "@", "1," * 25_000, "A" * 50_000, "Aa " * 16_000, "Tan Wei " * 6_000, "1 Aa " * 10_000,
            "bc1" * 16_000, "0x" * 25_000, "seed phrase " + "abc " * 12_000, "loan " * 10_000, "Mr. " * 12_000, "AB12 " * 10_000,
-           "GB82 " * 10_000, "S1234567" * 6_000, "a-" * 25_000, "보유 1." * 10_000, "\n \t" * 15_000, "SW1A 1AA " * 5_000]
+           "GB82 " * 10_000, "S1234567" * 6_000, "a-" * 25_000, "보유 1." * 10_000, "\n \t" * 15_000, "SW1A 1AA " * 5_000, "1 A St " * 8_000, "123-45-" * 8_000]
 
 
-@pytest.mark.parametrize("country", ["kr", "sg", "uk"])
+@pytest.mark.parametrize("country", ["kr", "sg", "uk", "us"])
 @pytest.mark.parametrize("text", HOSTILE, ids=lambda t: repr(t[:12]))
 def test_hostile_input_finishes_quickly(text, country):
     began = time.perf_counter()
@@ -80,7 +80,7 @@ def test_hostile_input_finishes_quickly(text, country):
     assert time.perf_counter() - began < 5
 
 
-@pytest.mark.parametrize("country", ["kr", "sg", "uk"])
+@pytest.mark.parametrize("country", ["kr", "sg", "uk", "us"])
 def test_every_policy_covers_its_rules_and_explains_levels(country):
     s = Scanner(country)
     used = {r.type for r in s.rules}
@@ -100,6 +100,7 @@ def test_time_grows_linearly_with_many_items():
 
 
 def test_country_names():
+    assert Scanner("US").country == "us"
     assert Scanner("KR").country == "kr"
     assert Scanner("GB").country == "uk"
     assert scan("Card 4111 1111 1111 1111", country="sg").redact() == "Card [Card number]"
@@ -111,7 +112,7 @@ def test_random_text_keeps_invariants():
               "카드 ", "4111-1111-1111-1111", "0.5 BTC", ",", "(", ")", "[", "주소 ", "서울 강남구 테헤란로 1", "é", "１２３", "\u1112\u1161\u11ab"]
     for _ in range(300):
         text = "".join(rng.choices(pieces, k=rng.randint(1, 25)))
-        for country in ("kr", "sg", "uk"):
+        for country in ("kr", "sg", "uk", "us"):
             r = scan(text, country=country)
             assert all(text[e.start:e.end] == e.text and e.text for e in r.entities)
             assert all(a.end <= b.start for a, b in zip(r.entities, r.entities[1:]))

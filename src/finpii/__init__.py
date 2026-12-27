@@ -1,4 +1,4 @@
-"""금융·이커머스·가상자산 문서의 개인정보 탐지와 등급 분류 (한국, 싱가포르, 영국)."""
+"""금융·이커머스·가상자산 문서의 개인정보 탐지와 등급 분류 (한국, 싱가포르, 영국, 미국)."""
 from .engine import Rule, Scanner, scan
 from .llm import ChatLLM, LLMError
 from .policy import Policy
