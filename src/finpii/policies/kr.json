@@ -1,0 +1,436 @@
+{
+  "id": "kr@2026.12",
+  "country": "kr",
+  "title": "한국 기본 등급 정책 (금융·이커머스·가상자산)",
+  "checked_on": "2026-12-27",
+  "notes": [
+    "등급표는 법적 의무 기준이 아니라 안내서의 예시다. 기관별 기준에 맞게 조정해야 한다.",
+    "grounds=listed: 등급표에 해당 항목이나 그 분류가 직접 적혀 있음. interpreted: 이 프로젝트가 법 조항을 근거로 해석해 등급을 붙임. custom: 사용자가 변경함.",
+    "직업·소득 등은 신용정보와 결합해 처리될 때 개인신용정보가 될 수 있다."
+  ],
+  "sources": [
+    {
+      "title": "개인정보보호위원회, 개인정보 영향평가 수행안내서(개정판)",
+      "version": "2025-10",
+      "pages": "36-37"
+    },
+    {
+      "title": "신용정보의 이용 및 보호에 관한 법률",
+      "version": "법률 제21445호, 시행 2026-09-11",
+      "url": "https://www.law.go.kr/법령/신용정보의이용및보호에관한법률"
+    },
+    {
+      "title": "가상자산 이용자 보호 등에 관한 법률",
+      "version": "시행 2026-10-02",
+      "url": "https://www.law.go.kr/법령/가상자산이용자보호등에관한법률"
+    },
+    {
+      "title": "특정 금융거래정보의 보고 및 이용 등에 관한 법률 시행령",
+      "version": "시행 2026-12-17",
+      "url": "https://www.law.go.kr/법령/특정금융거래정보의보고및이용등에관한법률시행령"
+    },
+    {
+      "title": "정보통신망 이용촉진 및 정보보호 등에 관한 법률",
+      "version": "시행 2026-10-02",
+      "url": "https://www.law.go.kr/법령/정보통신망이용촉진및정보보호등에관한법률"
+    },
+    {
+      "title": "전자상거래 등에서의 소비자보호에 관한 법률",
+      "version": "시행 2026-07-21",
+      "url": "https://www.law.go.kr/법령/전자상거래등에서의소비자보호에관한법률"
+    },
+    {
+      "title": "통관고유부호 및 해외거래처부호 등록·관리에 관한 고시",
+      "version": "제2026-21호, 시행 2026-04-13"
+    }
+  ],
+  "types": {
+    "RRN": {
+      "label": "주민등록번호",
+      "level": 1,
+      "category": "고유식별정보",
+      "basis": [
+        "개인정보 보호법 제24조, 시행령 제19조",
+        "개인정보 영향평가 수행안내서(2025.10) 개인정보 영향도 등급표 예시"
+      ],
+      "grounds": "listed"
+    },
+    "FRN": {
+      "label": "외국인등록번호",
+      "level": 1,
+      "category": "고유식별정보",
+      "basis": [
+        "개인정보 보호법 제24조, 시행령 제19조",
+        "개인정보 영향평가 수행안내서(2025.10) 개인정보 영향도 등급표 예시"
+      ],
+      "grounds": "listed"
+    },
+    "PASSPORT": {
+      "label": "여권번호",
+      "level": 1,
+      "category": "고유식별정보",
+      "basis": [
+        "개인정보 보호법 제24조, 시행령 제19조",
+        "개인정보 영향평가 수행안내서(2025.10) 개인정보 영향도 등급표 예시"
+      ],
+      "grounds": "listed"
+    },
+    "DRIVER_LICENSE": {
+      "label": "운전면허번호",
+      "level": 1,
+      "category": "고유식별정보",
+      "basis": [
+        "개인정보 보호법 제24조, 시행령 제19조",
+        "개인정보 영향평가 수행안내서(2025.10) 개인정보 영향도 등급표 예시"
+      ],
+      "grounds": "listed"
+    },
+    "HEALTH": {
+      "label": "건강·병력정보",
+      "level": 1,
+      "category": "민감정보",
+      "basis": [
+        "개인정보 보호법 제23조",
+        "개인정보 영향평가 수행안내서(2025.10) 개인정보 영향도 등급표 예시"
+      ],
+      "grounds": "listed"
+    },
+    "SENSITIVE": {
+      "label": "사상·노조·범죄경력 등",
+      "level": 1,
+      "category": "민감정보",
+      "basis": [
+        "개인정보 보호법 제23조",
+        "개인정보 영향평가 수행안내서(2025.10) 개인정보 영향도 등급표 예시"
+      ],
+      "grounds": "listed"
+    },
+    "SECRET": {
+      "label": "비밀번호·인증번호",
+      "level": 1,
+      "category": "인증정보",
+      "basis": [
+        "개인정보 영향평가 수행안내서(2025.10) 개인정보 영향도 등급표 예시"
+      ],
+      "grounds": "listed"
+    },
+    "CARD": {
+      "label": "카드번호",
+      "level": 1,
+      "category": "신용정보/금융정보",
+      "basis": [
+        "개인정보 영향평가 수행안내서(2025.10) 개인정보 영향도 등급표 예시"
+      ],
+      "grounds": "listed"
+    },
+    "ACCOUNT": {
+      "label": "계좌번호",
+      "level": 1,
+      "category": "신용정보/금융정보",
+      "basis": [
+        "개인정보 영향평가 수행안내서(2025.10) 개인정보 영향도 등급표 예시"
+      ],
+      "grounds": "listed"
+    },
+    "CARD_SECRET": {
+      "label": "카드 유효기간·CVC",
+      "level": 1,
+      "category": "신용정보/금융정보",
+      "basis": [
+        "개인정보 영향평가 수행안내서(2025.10) 개인정보 영향도 등급표 예시"
+      ],
+      "grounds": "interpreted"
+    },
+    "LOAN": {
+      "label": "대출·채무정보",
+      "level": 1,
+      "category": "신용정보/금융정보",
+      "basis": [
+        "신용정보법 제2조 제1호의3 가목",
+        "신용정보법 제2조 제1호의5 가목",
+        "개인정보 영향평가 수행안내서(2025.10) 개인정보 영향도 등급표 예시"
+      ],
+      "grounds": "interpreted"
+    },
+    "DELINQUENCY": {
+      "label": "연체·채무불이행정보",
+      "level": 1,
+      "category": "신용정보/금융정보",
+      "basis": [
+        "신용정보법 제2조 제1호의4 가목",
+        "개인정보 영향평가 수행안내서(2025.10) 개인정보 영향도 등급표 예시"
+      ],
+      "grounds": "interpreted"
+    },
+    "CREDIT_SCORE": {
+      "label": "신용평점·등급",
+      "level": 1,
+      "category": "신용정보/금융정보",
+      "basis": [
+        "신용정보법 제2조 제1호의6 라목",
+        "개인정보 영향평가 수행안내서(2025.10) 개인정보 영향도 등급표 예시"
+      ],
+      "grounds": "interpreted"
+    },
+    "INCOME": {
+      "label": "소득정보",
+      "level": 1,
+      "category": "신용정보/금융정보",
+      "basis": [
+        "신용정보법 제2조 제1호의5 가목",
+        "개인정보 영향평가 수행안내서(2025.10) 개인정보 영향도 등급표 예시"
+      ],
+      "grounds": "interpreted"
+    },
+    "ASSET": {
+      "label": "재산·금융자산정보",
+      "level": 1,
+      "category": "신용정보/금융정보",
+      "basis": [
+        "신용정보법 제2조 제1호의3 나목·라목",
+        "신용정보법 제2조 제1호의5 가목",
+        "개인정보 영향평가 수행안내서(2025.10) 개인정보 영향도 등급표 예시"
+      ],
+      "grounds": "interpreted"
+    },
+    "DEBT_RELIEF": {
+      "label": "채무조정·회생·파산정보",
+      "level": 1,
+      "category": "신용정보/금융정보",
+      "basis": [
+        "신용정보법 제2조 제1호의6 가목·다목",
+        "개인정보 영향평가 수행안내서(2025.10) 개인정보 영향도 등급표 예시"
+      ],
+      "grounds": "interpreted"
+    },
+    "TAX_ARREARS": {
+      "label": "세금 체납정보",
+      "level": 1,
+      "category": "신용정보/금융정보",
+      "basis": [
+        "신용정보법 제2조 제1호의6 나목",
+        "개인정보 영향평가 수행안내서(2025.10) 개인정보 영향도 등급표 예시"
+      ],
+      "grounds": "interpreted"
+    },
+    "INSURANCE": {
+      "label": "보험계약·보험금정보",
+      "level": 1,
+      "category": "신용정보/금융정보",
+      "basis": [
+        "신용정보법 제2조 제1호의3 다목",
+        "개인정보 영향평가 수행안내서(2025.10) 개인정보 영향도 등급표 예시"
+      ],
+      "grounds": "interpreted"
+    },
+    "CI": {
+      "label": "연계정보(CI/DI)",
+      "level": 1,
+      "category": "기타 중요정보",
+      "basis": [
+        "정보통신망법 제23조의5제1항"
+      ],
+      "grounds": "interpreted"
+    },
+    "PERSON": {
+      "label": "이름",
+      "level": 2,
+      "category": "개인식별정보",
+      "basis": [
+        "신용정보법 제2조 제1호의2 가목",
+        "개인정보 영향평가 수행안내서(2025.10) 개인정보 영향도 등급표 예시"
+      ],
+      "grounds": "listed"
+    },
+    "ADDRESS": {
+      "label": "주소",
+      "level": 2,
+      "category": "개인식별정보",
+      "basis": [
+        "신용정보법 제2조 제1호의2 가목",
+        "개인정보 영향평가 수행안내서(2025.10) 개인정보 영향도 등급표 예시"
+      ],
+      "grounds": "listed"
+    },
+    "PHONE": {
+      "label": "전화번호",
+      "level": 2,
+      "category": "개인식별정보",
+      "basis": [
+        "신용정보법 제2조 제1호의2 가목",
+        "개인정보 영향평가 수행안내서(2025.10) 개인정보 영향도 등급표 예시"
+      ],
+      "grounds": "listed"
+    },
+    "EMAIL": {
+      "label": "이메일",
+      "level": 2,
+      "category": "개인식별정보",
+      "basis": [
+        "개인정보 영향평가 수행안내서(2025.10) 개인정보 영향도 등급표 예시"
+      ],
+      "grounds": "listed"
+    },
+    "BIRTH_DATE": {
+      "label": "생년월일",
+      "level": 2,
+      "category": "개인식별정보",
+      "basis": [
+        "개인정보 영향평가 수행안내서(2025.10) 개인정보 영향도 등급표 예시"
+      ],
+      "grounds": "listed"
+    },
+    "JOB": {
+      "label": "직장·직업정보",
+      "level": 2,
+      "category": "개인관련정보",
+      "basis": [
+        "신용정보법 제2조 제1호의5 가목",
+        "개인정보 영향평가 수행안내서(2025.10) 개인정보 영향도 등급표 예시"
+      ],
+      "grounds": "listed"
+    },
+    "VEHICLE": {
+      "label": "차량번호",
+      "level": 2,
+      "category": "기타 개인정보",
+      "basis": [],
+      "grounds": "interpreted"
+    },
+    "CUSTOMER_ID": {
+      "label": "고객·회원번호",
+      "level": 3,
+      "category": "제한적 본인 식별 정보",
+      "basis": [
+        "개인정보 영향평가 수행안내서(2025.10) 개인정보 영향도 등급표 예시"
+      ],
+      "grounds": "listed"
+    },
+    "EMPLOYEE_ID": {
+      "label": "사번",
+      "level": 3,
+      "category": "제한적 본인 식별 정보",
+      "basis": [
+        "개인정보 영향평가 수행안내서(2025.10) 개인정보 영향도 등급표 예시"
+      ],
+      "grounds": "listed"
+    },
+    "IP": {
+      "label": "IP 주소",
+      "level": 3,
+      "category": "자동생성정보",
+      "basis": [
+        "개인정보 영향평가 수행안내서(2025.10) 개인정보 영향도 등급표 예시"
+      ],
+      "grounds": "listed"
+    },
+    "MAC": {
+      "label": "MAC 주소",
+      "level": 3,
+      "category": "자동생성정보",
+      "basis": [
+        "개인정보 영향평가 수행안내서(2025.10) 개인정보 영향도 등급표 예시"
+      ],
+      "grounds": "listed"
+    },
+    "BUSINESS_NO": {
+      "label": "사업자·법인등록번호",
+      "level": 3,
+      "category": "기타 간접 개인정보",
+      "basis": [
+        "신용정보법 제2조 제1호의2 나목"
+      ],
+      "grounds": "interpreted"
+    },
+    "CUSTOMS_ID": {
+      "label": "개인통관고유부호",
+      "level": 1,
+      "category": "기타 중요정보",
+      "basis": [
+        "통관고유부호 및 해외거래처부호 등록·관리에 관한 고시 제2조제3호"
+      ],
+      "grounds": "interpreted"
+    },
+    "IBAN": {
+      "label": "해외 계좌번호(IBAN)",
+      "level": 1,
+      "category": "신용정보/금융정보",
+      "basis": [
+        "개인정보 영향평가 수행안내서(2025.10) 개인정보 영향도 등급표 예시"
+      ],
+      "grounds": "listed"
+    },
+    "ACCESS_CODE": {
+      "label": "출입문 비밀번호",
+      "level": 1,
+      "category": "인증정보",
+      "basis": [
+        "개인정보 영향평가 수행안내서(2025.10) 개인정보 영향도 등급표 예시"
+      ],
+      "grounds": "interpreted"
+    },
+    "WALLET": {
+      "label": "가상자산 지갑주소",
+      "level": 1,
+      "category": "신용정보/금융정보",
+      "basis": [
+        "가상자산이용자보호법 제7조제1항제3호",
+        "특정금융정보법 시행령 제10조의10제2호나목"
+      ],
+      "grounds": "interpreted"
+    },
+    "CRYPTO_ASSET": {
+      "label": "가상자산 보유·거래정보",
+      "level": 1,
+      "category": "신용정보/금융정보",
+      "basis": [
+        "가상자산이용자보호법 제7조제1항제2호"
+      ],
+      "grounds": "interpreted"
+    },
+    "WALLET_SECRET": {
+      "label": "지갑 개인키·복구문구",
+      "level": 1,
+      "category": "인증정보",
+      "basis": [
+        "개인정보 영향평가 수행안내서(2025.10) 개인정보 영향도 등급표 예시"
+      ],
+      "grounds": "interpreted"
+    },
+    "WALLET_TAG": {
+      "label": "가상자산 입금 태그",
+      "level": 3,
+      "category": "제한적 본인 식별 정보",
+      "basis": [
+        "가상자산이용자보호법 제7조제1항제3호"
+      ],
+      "grounds": "interpreted"
+    },
+    "TXID": {
+      "label": "가상자산 거래 해시",
+      "level": 3,
+      "category": "기타 간접 개인정보",
+      "basis": [],
+      "grounds": "interpreted"
+    },
+    "ORDER_NO": {
+      "label": "주문·결제번호",
+      "level": 3,
+      "category": "기타 간접 개인정보",
+      "basis": [
+        "전자상거래법 제6조"
+      ],
+      "grounds": "interpreted"
+    },
+    "TRACKING_NO": {
+      "label": "운송장번호",
+      "level": 3,
+      "category": "기타 간접 개인정보",
+      "basis": [
+        "전자상거래법 제6조"
+      ],
+      "grounds": "interpreted"
+    }
+  },
+  "language": "ko"
+}

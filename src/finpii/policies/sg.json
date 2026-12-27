@@ -1,0 +1,363 @@
+{
+  "id": "sg@2026.12",
+  "country": "sg",
+  "language": "en",
+  "title": "Singapore default policy",
+  "checked_on": "2026-12-27",
+  "notes": [
+    "Singapore law does not define levels 1 to 3. The levels are this project's own scheme.",
+    "grounds=listed: the cited text names this kind of item. interpreted: this project's reading. custom: changed by the user.",
+    "The Schedule items apply together with a name or identification number (reg 3(1)(a))."
+  ],
+  "sources": [
+    {
+      "title": "Personal Data Protection Act 2012",
+      "url": "https://sso.agc.gov.sg/Act/PDPA2012"
+    },
+    {
+      "title": "Personal Data Protection (Notification of Data Breaches) Regulations 2021",
+      "url": "https://sso.agc.gov.sg/SL/PDPA2012-S64-2021",
+      "checked": "read from an unofficial mirror; the official site refused automated access"
+    },
+    {
+      "title": "PDPC Advisory Guidelines on the PDPA for NRIC and other National Identification Numbers",
+      "version": "2018-08-31, update announced",
+      "url": "https://www.pdpc.gov.sg/-/media/Files/PDPC/PDF-Files/Advisory-Guidelines/Advisory-Guidelines-for-NRIC-Numbers---310818.pdf"
+    }
+  ],
+  "types": {
+    "NRIC": {
+      "label": "NRIC/FIN",
+      "level": 1,
+      "category": "National identifier",
+      "basis": [
+        "PDPC Advisory Guidelines on NRIC and other National Identification Numbers, para 1.4"
+      ],
+      "grounds": "listed"
+    },
+    "CPF_NO": {
+      "label": "CPF account number",
+      "level": 1,
+      "category": "National identifier",
+      "basis": [
+        "PDPC Advisory Guidelines on NRIC and other National Identification Numbers, para 1.4"
+      ],
+      "grounds": "interpreted"
+    },
+    "HEALTH": {
+      "label": "Health information",
+      "level": 1,
+      "category": "Health",
+      "basis": [
+        "PDP (Notification of Data Breaches) Regulations 2021, Schedule Part 1 item 17-18"
+      ],
+      "grounds": "interpreted"
+    },
+    "SENSITIVE": {
+      "label": "Union or criminal record",
+      "level": 1,
+      "category": "Special category",
+      "basis": [
+        "PDPA 2012, s 2(1)"
+      ],
+      "grounds": "interpreted"
+    },
+    "SECRET": {
+      "label": "Password or code",
+      "level": 1,
+      "category": "Credentials",
+      "basis": [
+        "PDP (Notification of Data Breaches) Regulations 2021, reg 3(1)(b)"
+      ],
+      "grounds": "listed"
+    },
+    "ACCESS_CODE": {
+      "label": "Door or gate code",
+      "level": 1,
+      "category": "Credentials",
+      "basis": [
+        "PDPA 2012, s 2(1)"
+      ],
+      "grounds": "interpreted"
+    },
+    "CARD": {
+      "label": "Card number",
+      "level": 1,
+      "category": "Financial",
+      "basis": [
+        "PDP (Notification of Data Breaches) Regulations 2021, Schedule Part 1 item 3"
+      ],
+      "grounds": "listed"
+    },
+    "CARD_SECRET": {
+      "label": "Card expiry or CVC",
+      "level": 1,
+      "category": "Financial",
+      "basis": [
+        "PDP (Notification of Data Breaches) Regulations 2021, Schedule Part 1 item 3"
+      ],
+      "grounds": "interpreted"
+    },
+    "ACCOUNT": {
+      "label": "Bank account",
+      "level": 1,
+      "category": "Financial",
+      "basis": [
+        "PDP (Notification of Data Breaches) Regulations 2021, Schedule Part 1 item 4"
+      ],
+      "grounds": "listed"
+    },
+    "IBAN": {
+      "label": "IBAN",
+      "level": 1,
+      "category": "Financial",
+      "basis": [
+        "PDP (Notification of Data Breaches) Regulations 2021, Schedule Part 1 item 4"
+      ],
+      "grounds": "interpreted"
+    },
+    "LOAN": {
+      "label": "Loan or debt",
+      "level": 1,
+      "category": "Financial",
+      "basis": [
+        "PDP (Notification of Data Breaches) Regulations 2021, Schedule Part 1 item 11, 16"
+      ],
+      "grounds": "listed"
+    },
+    "DELINQUENCY": {
+      "label": "Arrears or default",
+      "level": 1,
+      "category": "Financial",
+      "basis": [
+        "PDP (Notification of Data Breaches) Regulations 2021, Schedule Part 1 item 14, 16"
+      ],
+      "grounds": "interpreted"
+    },
+    "CREDIT_SCORE": {
+      "label": "Credit score",
+      "level": 1,
+      "category": "Financial",
+      "basis": [
+        "PDP (Notification of Data Breaches) Regulations 2021, Schedule Part 1 item 14"
+      ],
+      "grounds": "listed"
+    },
+    "INCOME": {
+      "label": "Income",
+      "level": 1,
+      "category": "Financial",
+      "basis": [
+        "PDP (Notification of Data Breaches) Regulations 2021, Schedule Part 1 item 1"
+      ],
+      "grounds": "listed"
+    },
+    "ASSET": {
+      "label": "Assets or balance",
+      "level": 1,
+      "category": "Financial",
+      "basis": [
+        "PDP (Notification of Data Breaches) Regulations 2021, Schedule Part 1 item 8-9, 15"
+      ],
+      "grounds": "listed"
+    },
+    "DEBT_RELIEF": {
+      "label": "Bankruptcy or debt arrangement",
+      "level": 1,
+      "category": "Financial",
+      "basis": [
+        "PDP (Notification of Data Breaches) Regulations 2021, Schedule Part 1 item 14, 16"
+      ],
+      "grounds": "interpreted"
+    },
+    "INSURANCE": {
+      "label": "Insurance",
+      "level": 1,
+      "category": "Financial",
+      "basis": [
+        "PDP (Notification of Data Breaches) Regulations 2021, Schedule Part 1 item 17"
+      ],
+      "grounds": "listed"
+    },
+    "WALLET": {
+      "label": "Crypto wallet address",
+      "level": 1,
+      "category": "Financial",
+      "basis": [
+        "PDPA 2012, s 2(1)"
+      ],
+      "grounds": "interpreted"
+    },
+    "CRYPTO_ASSET": {
+      "label": "Crypto holdings or trades",
+      "level": 1,
+      "category": "Financial",
+      "basis": [
+        "PDPA 2012, s 2(1)"
+      ],
+      "grounds": "interpreted"
+    },
+    "WALLET_SECRET": {
+      "label": "Wallet key or recovery phrase",
+      "level": 1,
+      "category": "Credentials",
+      "basis": [
+        "PDPA 2012, s 2(1)"
+      ],
+      "grounds": "interpreted"
+    },
+    "PASSPORT": {
+      "label": "Passport number",
+      "level": 1,
+      "category": "National identifier",
+      "basis": [
+        "PDPC Advisory Guidelines on NRIC and other National Identification Numbers, para 1.5"
+      ],
+      "grounds": "listed"
+    },
+    "PERSON": {
+      "label": "Name",
+      "level": 2,
+      "category": "Identity and contact",
+      "basis": [
+        "PDPA 2012, s 2(1)"
+      ],
+      "grounds": "interpreted"
+    },
+    "ADDRESS": {
+      "label": "Address",
+      "level": 2,
+      "category": "Identity and contact",
+      "basis": [
+        "PDPA 2012, s 2(1)"
+      ],
+      "grounds": "interpreted"
+    },
+    "PHONE": {
+      "label": "Phone number",
+      "level": 2,
+      "category": "Identity and contact",
+      "basis": [
+        "PDPA 2012, s 2(1)"
+      ],
+      "grounds": "interpreted"
+    },
+    "EMAIL": {
+      "label": "Email",
+      "level": 2,
+      "category": "Identity and contact",
+      "basis": [
+        "PDPA 2012, s 2(1)"
+      ],
+      "grounds": "interpreted"
+    },
+    "BIRTH_DATE": {
+      "label": "Date of birth",
+      "level": 2,
+      "category": "Identity and contact",
+      "basis": [
+        "PDPA 2012, s 2(1)"
+      ],
+      "grounds": "interpreted"
+    },
+    "JOB": {
+      "label": "Employment",
+      "level": 2,
+      "category": "Personal details",
+      "basis": [
+        "PDPA 2012, s 2(1)"
+      ],
+      "grounds": "interpreted"
+    },
+    "VEHICLE": {
+      "label": "Vehicle number",
+      "level": 2,
+      "category": "Personal details",
+      "basis": [
+        "PDPA 2012, s 2(1)"
+      ],
+      "grounds": "interpreted"
+    },
+    "CUSTOMER_ID": {
+      "label": "Customer number",
+      "level": 3,
+      "category": "Indirect identifier",
+      "basis": [
+        "PDPA 2012, s 2(1)"
+      ],
+      "grounds": "interpreted"
+    },
+    "EMPLOYEE_ID": {
+      "label": "Staff number",
+      "level": 3,
+      "category": "Indirect identifier",
+      "basis": [
+        "PDPA 2012, s 2(1)"
+      ],
+      "grounds": "interpreted"
+    },
+    "ORDER_NO": {
+      "label": "Order number",
+      "level": 3,
+      "category": "Indirect identifier",
+      "basis": [
+        "PDPA 2012, s 2(1)"
+      ],
+      "grounds": "interpreted"
+    },
+    "TRACKING_NO": {
+      "label": "Tracking number",
+      "level": 3,
+      "category": "Indirect identifier",
+      "basis": [
+        "PDPA 2012, s 2(1)"
+      ],
+      "grounds": "interpreted"
+    },
+    "WALLET_TAG": {
+      "label": "Crypto deposit tag",
+      "level": 3,
+      "category": "Indirect identifier",
+      "basis": [
+        "PDPA 2012, s 2(1)"
+      ],
+      "grounds": "interpreted"
+    },
+    "TXID": {
+      "label": "Transaction hash",
+      "level": 3,
+      "category": "Indirect identifier",
+      "basis": [
+        "PDPA 2012, s 2(1)"
+      ],
+      "grounds": "interpreted"
+    },
+    "IP": {
+      "label": "IP address",
+      "level": 3,
+      "category": "Online identifier",
+      "basis": [
+        "PDPA 2012, s 2(1)"
+      ],
+      "grounds": "interpreted"
+    },
+    "MAC": {
+      "label": "MAC address",
+      "level": 3,
+      "category": "Online identifier",
+      "basis": [
+        "PDPA 2012, s 2(1)"
+      ],
+      "grounds": "interpreted"
+    },
+    "BUSINESS_NO": {
+      "label": "Business number",
+      "level": 3,
+      "category": "Indirect identifier",
+      "basis": [
+        "PDPA 2012, s 2(1)"
+      ],
+      "grounds": "interpreted"
+    }
+  }
+}

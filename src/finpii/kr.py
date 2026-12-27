@@ -1,0 +1,291 @@
+"""한국 규칙 묶음."""
+from __future__ import annotations
+
+import re
+from .common import NUM_L as _NUM_L, NUM_R as _NUM_R
+from .common import always as _always, birth_check, common_rules, crypto_facts, digits as _digits, facts, luhn, valid_date as _valid_date
+from .rules import Check, Context, Rule
+
+
+# ── 검증값 ──────────────────────────────────────────────
+
+def rrn_checksum(d: str, foreign: bool = False) -> bool:
+    total = sum(int(c) * w for c, w in zip(d, (2, 3, 4, 5, 6, 7, 8, 9, 2, 3, 4, 5)))
+    check = (11 - total % 11) % 10
+    return (check + 2 * foreign) % 10 == int(d[12])
+
+
+def business_checksum(d: str) -> bool:
+    total = sum(int(c) * w for c, w in zip(d, (1, 3, 7, 1, 3, 7, 1, 3, 5))) + int(d[8]) * 5 // 10
+    return (10 - total % 10) % 10 == int(d[9])
+
+
+# ── 번호 ────────────────────────────────────────────────
+
+def _resident(foreign: bool) -> Check:
+    def check(m: re.Match, c: Context):
+        d = _digits(m.group())
+        g = int(d[6])
+        if (g in (5, 6, 7, 8)) != foreign:
+            return None
+        century = {9: 1800, 0: 1800, 1: 1900, 2: 1900, 5: 1900, 6: 1900}.get(g, 2000)
+        keyword = re.search(r"주민|외국인\s*등록|등록번호|신분", c.before(25))
+        if not _valid_date(century + int(d[:2]), int(d[2:4]), int(d[4:6])):
+            # 라벨이 있으면 오타나 잘못 적힌 번호일 수 있어 버리지 않는다.
+            if _valid_date(1904, int(d[2:4]), int(d[4:6])) and (keyword or "-" in m.group()):
+                return bool(keyword), "주민·외국인등록번호 형식이지만 생년과 성별자리가 맞지 않음"
+            return None
+        if "*" in m.group() or len(d) < 13:
+            return False, "뒷자리 일부가 가려진 형식"
+        if rrn_checksum(d, foreign):
+            return True, "날짜와 검증번호가 맞음"
+        # 2020년 10월 이후 부여된 번호는 뒷자리가 임의 번호라 검증번호가 맞지 않을 수 있다.
+        if "-" in m.group() or keyword:
+            return True, "날짜와 형식이 맞음 (검증번호는 불일치)"
+        return False, "날짜는 맞지만 검증번호가 불일치"
+    return check
+
+
+_BANK = (r"국민|신한|우리|하나|농협|기업|산업|수협|신협|새마을금고|우체국|SC제일|씨티|카카오뱅크|케이뱅크|토스뱅크|"
+         r"대구|부산|경남|광주|전북|제주|iM뱅크|아이엠뱅크|저축은행|카뱅|케뱅|토스|카카오|SC|시티|농축협|축협|미래에셋|키움")
+_ACCOUNT_WORD = re.compile(rf"계좌|통장|입금|송금|이체|예금주|위탁|(?:{_BANK})(?:은행|뱅크|증권)?|은행|증권", re.I)
+
+
+def _account(m: re.Match, c: Context):
+    raw = m.group("v") if "v" in m.re.groupindex else m.group()
+    d = _digits(raw)
+    if not 10 <= len(d) <= 16:
+        return None
+    if re.fullmatch(r"\d{6}-\d{7}", raw) and _valid_date(1904, int(d[2:4]), int(d[4:6])):
+        return None  # 주민·외국인·법인등록번호 형식
+    if re.fullmatch(r"[2-69]\d{3}([ -])\d{4}\1\d{4}\1\d{4}", raw):
+        return None  # 카드번호 형식
+    if _ACCOUNT_WORD.search(c.before(30)) or re.match(rf"\s*(?:번)?\s*\(?\s*(?:계좌|통장|{_BANK})", c.after(15), re.I):
+        return True, "계좌 문맥의 번호"
+    if raw.count("-") >= 2:
+        return False, "계좌번호와 비슷한 형식"
+    return None
+
+
+def _business(m: re.Match, c: Context):
+    keyword = re.search(r"사업자|법인\s*등록", c.before(20))
+    d = _digits(m.group())
+    if len(d) == 13:
+        return (True, "법인등록번호 문맥") if keyword else None
+    if business_checksum(d) and (keyword or "-" in m.group()):
+        return True, "사업자등록번호 검증번호가 맞음"
+    return (False, "사업자등록번호 문맥이지만 검증번호가 불일치") if keyword else None
+
+
+def _license(m: re.Match, c: Context):
+    if m.group()[:2].isdigit() and not (11 <= int(m.group()[:2]) <= 28):
+        return (True, "면허 문맥의 번호") if "면허" in c.before(20) else (False, "운전면허번호와 비슷한 형식")
+    return True, "운전면허번호 형식과 지역 코드가 맞음"
+
+
+def _passport(m: re.Match, c: Context):
+    if re.search(r"여권|passport", c.before(25), re.I):
+        return True, "여권 문맥의 번호"
+    return False, "여권번호와 비슷한 형식"
+
+
+def _customs(m: re.Match, c: Context):
+    if re.search(r"통관|부호|수하인|수입자", c.before(30)):
+        return True, "개인통관고유부호 항목의 값"
+    return False, "개인통관고유부호와 비슷한 형식"
+
+
+def _road(m: re.Match, c: Context):
+    if re.search(r"주소|배송|거주|자택|댁|[시군구]\s?$", c.before(20)):
+        return False, "도로명 주소와 비슷한 형식"
+    return None
+
+
+# ── 이름 ────────────────────────────────────────────────
+
+_SURNAMES = ("김이박최정강조윤장임한오서신권황안송류전홍고문양손배백허유남심노하곽성차주우구민진지엄채원천방공"
+             "현함변염여추도소석선설마길연위표명기반왕금옥육인맹제모탁국어은편용예경봉사부가복태목형피두감음빈동온호범"
+             "좌팽승간상시갈단견당화창로라포렴란랑난낭돈묘순애야운증초춘탄판평풍필해환후흥나라옹완십별루매뇌궁")
+_COMMON = set("김이박최정강조윤장임한오서신권황안송류전홍고문양손배백허유남심노하곽성차주우구민진지엄채원천방공현함변염여추도소석선설")
+_COMPOUND = "남궁|황보|제갈|사공|선우|서문|독고|동방|망절|어금|강전|장곡|소봉|무본|황목"
+_NAME = rf"(?:(?:{_COMPOUND})[가-힣]{{1,2}}|[{_SURNAMES}][가-힣]{{1,2}})"
+_GIVEN = set("가강건겸경계고관광교구국권규균근금기길나난남내노누다단달담대덕도동두라란람래련렬령례로록롱루류륜률름리린림마만명모목무문미민"
+             "바박반배백범벽별병보복봉부비빈사산상새서석선설섭성세소솔송수숙순슬승시식신실심아안애양언여연열영예오옥온완요용우욱운웅원"
+             "월위유윤율은을음의이익인일임자잔장재전정제조종주준중지진찬창채천철청초춘충치칠탁태택하학한해향허헌혁현형혜호홍화환"
+             "황효후훈휘흠희")
+# 성씨로 시작하고 이름처럼 보이지만 이름이 아닌 말
+_NOT_NAMES = set("""
+이용 이용자 이용료 이용권 이자 이자율 이자액 이체 이체일 이체액 이력 이메일 이전 이후 이상 이하 이내 이번 이번달 이름 이의 이동 이미 이유 이사 이사회 이벤트
+정보 정보의 정상 정산 정산일 정기 정지 정책 정정 정확 정확한 정당 정도 정부 정식 주소 주소지 주민 주문 주문자 주식 주택 주요 주의 주거 주거지 주주 주관
+신용 신용도 신용정 신청 신청서 신청인 신청자 신청일 신규 신분 신분증 신고 신고서 신고인 신속 신속한 신탁 신한 전화 전화번 전체 전달 전자 전송 전문 전용 전세 전액 전산 전월 전년
+고객 고객님 고객명 고객센 고지 고지서 고정 고유 고용 고용인 문의 문서 문자 문제 성명 성함 성별 성인 성공 성과 유효 유선 유의 유지 유형 유출 유가 유의사
+조회 조건 조정 조치 조사 조합 조합원 조속 조속한 안내 안내문 안내서 안전 안전한 안녕 안녕하 연락 연락처 연체 연체료 연체율 연체금 연계 연결 연간 연금 연장 연소득 연봉 연도
+최근 최종 최대 최소 최초 최고 최저 최신 지급 지급일 지급액 지점 지점장 지정 지연 지원 지원금 지역 지인 지금 지난 지난달 지난주 지참 지체
+방문 방문자 방법 방지 방침 공지 공제 공인 공인인 공동 공식 공유 공공 공급 공급자 구매 구매인 구매자 구분 구성 구좌 우대 우리 우편 우선 우체국 원금 원리금 원본 원활 원활한 원하
+강화 강남 강북 강원 강원도 서울 서울시 서비스 서류 서명 서면 서초 서초구 부산 부산시 부서 부서장 부동산 부부 부모 부모님 대구 광주 경기 경기도 경남 경북 경우 경영 경고 경력 경로
+인증 인출 인원 인적 인사 인정 인상 인천 국민 국내 국가 국외 국세 국세청 은행 은행원 은행명 기본 기간 기업 기업은 기준 기존 기타 기록 기한 기관 기재 기일 금액 금융 금융사 금리 금일 금월
+장기 장애 장애인 장치 장소 임대 임대인 임대료 임차 임차인 임시 임직원 임원 한도 한국 한글 한편 한화 오전 오후 오류 오늘 오시 권한 권리 권유 권고 황색 홍보 배송 배송지 배우자 배당 배당금
+손해 손해액 손실 손님 백만 백만원 허위 허용 허가 남성 남은 남편 심사 심사역 심사자 심야 노동 노출 하나 하단 하락 하반기 하시 차량 차감 차액 차주 차용 차용인 차이 차단 차장 과장 부장 대리
+민원 민원인 민감 민감한 민사 민간 진행 진단 진단서 진단비 진료 진료비 진위 채권 채권자 채무 채무자 채널 채용 천만 천만원 현금 현재 현황 현장 현지 현대 함께 변경 변경일 변동 변제 여권 여러 여부 여신 여성
+추가 추천 추천인 추심 추후 도착 도로 도용 도움 도시 소득 소득세 소멸 소유 소유자 소유주 소송 소비 소비자 소속 석사 선택 선정 선물 설명 설명서 설정 설치 설계 설계사 마감 마지막 마케팅 마이너
+표시 표준 명의 명의인 명의자 명세 명세서 반환 반드시 반영 반품 제공 제출 제출일 제도 제목 제한 제휴 제품 모든 모두 모바일 모집인 예금 예금주 예정 예정일 예약 예약자 예약금 예방 경과 사고 사업 사업자 사용 사용자 사항 사유 사본 사원 사전 사기 사기범
+부탁 부탁드 부담 부담금 부여 부과 가입 가입자 가입일 가능 가능한 가족 가맹점 가상 가격 가까운 복사 복구 형식 형태 피해 피해자 피보험 피보험자 감사 감사합 감면 감액 동의 동의서 동일 동일한 동봉 온라인
+상환 상환일 상환액 상담 상담원 상담사 상품 상품명 상세 상태 상기 상속 상속인 상속자 시간 시행 시스템 시작 시장 시점 당사 당행 당일 당월 당부 화면 화재 화요일 창구 창구에 로그인 로그 라며 포함 포인트 연구원 전담 전담자 담당자 관리자 책임자
+가해자 후배 천원 기사 상무 고모 고모부 이모 이모부 권사 집사 전도사 필리핀 여기 거기 사장 사모 주임 매니저 신부 목사 선배 장모 상사 신령 부산비 남자 여자 방과후 모임 동네 동네로 오셔서 사무팀 기획부 위해 위한 위하 위원 위원장 위탁 위임 위임장 위반 위치 위험 강사 강의 간호사 운전자 피해자 원고 피고 성명은 주소는 이는 이를 이에 이와 이어 이런 이러한 이것 이곳 현행 장비 장부 정관 구조 구축 기술 기능 기여 기초 전략 전망 전반 전후 전국 전일 조직 조세 신뢰 신설 유동 유럽 유로 고액 고위험 고금리 성장 성능 문구 문항 안정 안정적 방식
+""".split())
+_JOSA = r"(?:은|는|이|가|을|를|의|에게|께서는|께서|께|이고요|과|와|도|로|으로|이며|이고|입니다|이라|님|씨|군|양)"
+_TITLE = r"(?:고객님|고객|회원님|회원|님|씨|귀하|대리|과장|차장|부장|팀장|주임|사원|대표|지점장|상담원|상담사|매니저|선생님|선생|교수|변호사|설계사|심사역|강사|학생|간호사|행원|계장|상무|전무|이사)"
+_PERSON_LABEL = (r"(?:성\s?명|성\s?함|이\s?름|(?:고객|회원|주문자|구매자|입금자|수취인|예금주|직원|대표자)\s?명|예금주|계약자|피보험자|가입자|수익자|채무자|채권자|차주|(?:연대)?보증인|신청인|신청자|대표자|"
+                 r"담당자|명의자|명의인|수취인|받는\s?(?:분|사람)|보내?[는낸]\s?(?:분|사람)|상속인|배우자|대리인|환자|작성자|임대인|임차인|매도인|매수인|원고|피고인?|피해자|운전자|의뢰인|수령인|수하인|구매자|주문자|주문하신\s?분|판매자|입금자|송금인|발신인|수신인|대출자|사무관|간호사|요원|고객|회원|직원|상담원|상담사|설계사|본인)")
+
+
+def _looks_like_name(name: str) -> bool:
+    if name in _NOT_NAMES or name[:2] in _NOT_NAMES and len(name) == 3 and name[2] in "은는이가을를의에도로와과별률율용":
+        return False
+    given = name[2:] if name[:2] in _COMPOUND.split("|") and len(name) > 2 else name[1:]
+    return all(c in _GIVEN for c in given)
+
+
+def _person_label(m: re.Match, c: Context):
+    name = m.group("v")
+    if name in _NOT_NAMES:
+        return None
+    if ":" in m.group("sep") or "|" in m.group("sep"):
+        return True, "이름 항목의 값"
+    if _looks_like_name(name):
+        return True, "사람을 가리키는 말 뒤의 이름"
+    return None
+
+
+def _person_title(m: re.Match, c: Context):
+    name = m.group("v")
+    if name in _NOT_NAMES or name[:2] in _NOT_NAMES and not _looks_like_name(name):
+        return None
+    if len(name) == 2 and not _looks_like_name(name) or len(name) == 3 and name[2] in "대팀과":
+        return None
+    return True, "호칭이나 직함이 붙은 이름"
+
+
+def _person_any(m: re.Match, c: Context):
+    # 목록에 없는 성씨나 외국인 이름. 확정하지 않는다.
+    name = m.group("v")
+    if name[:2] in _NOT_NAMES or name in _NOT_NAMES or re.search(rf"(?:{_TITLE}|자|사|원|장|인|머|버|주)$", name):
+        return None
+    return False, "호칭이 붙었지만 드문 성씨"
+
+
+def _person_intro(m: re.Match, c: Context):
+    return (True, "자기소개나 발신인 표시의 이름") if _looks_like_name(m.group("v")) else None
+
+
+def _person_adjacent(m: re.Match, c: Context):
+    return (True, "연락처나 식별번호와 붙어 있는 이름") if _looks_like_name(m.group("v")) else None
+
+
+def _person_bare(m: re.Match, c: Context):
+    name = m.group("v")
+    # '소식이', '공부하고'처럼 낱말에 조사나 어미가 붙은 꼴을 거른다. 표지가 없는 이름만 해당한다.
+    if name[0] == "하" or name[2] in "는가을를의에도로만고요면며라게이":
+        return None
+    if name[2] in "은나지서해하한자인부길시신" and name[0] not in "김이박최정강조윤장임":
+        return None
+    if name[0] in _COMMON and _looks_like_name(name) and name[:2] not in _NOT_NAMES and name[1:] not in _NOT_NAMES:
+        return False, "이름과 비슷한 낱말"
+    return None
+
+
+# ── 신용·건강 정보 ──────────────────────────────────────
+
+_UNIT = r"(?:조|억|천만|백만|만|천)"
+MONEY = rf"(?:₩\s*\d[\d,]{{0,18}}|(?:\d[\d,]{{0,18}}(?:\.\d{{1,4}})?\s?{_UNIT}\s?){{1,4}}(?:\d[\d,]{{0,8}}\s?)?원?|\d[\d,]{{0,18}}\s?원)"
+_GAP = r"[^\d\n.;:₩]{0,14}[:]?\s{0,3}(?:약\s?)?"
+def _facts(kind: str, reason: str, *patterns: str) -> list[Rule]:
+    return facts("ko", kind, reason, *patterns)
+
+
+_DISEASE = (r"(?:당뇨병?|고혈압|(?:위|폐|간|대장|유방|갑상선|췌장|전립선|자궁|자궁경부|혈액|신장|방광|난소)암|뇌종양|백혈병|우울증|조현병|조울증|공황장애|"
+            r"불면증|치매|뇌졸중|뇌경색|뇌출혈|심근경색|협심증|부정맥|간염|간경변|결핵|뇌전증|디스크|에이즈|HIV|파킨슨병?|천식)")
+_LOAN = (r"(?:주택담보대출|담보대출|신용대출|전세자금대출|전세대출|학자금대출|사업자대출|마이너스\s?통장|카드론|현금서비스|대출|채무|부채|할부금)"
+         r"\s?(?:원금|잔액|잔금|총액|금액|금)?")
+
+RULES: tuple[Rule, ...] = (
+    *common_rules("ko"),
+    Rule("RRN", re.compile(rf"{_NUM_L}\d{{6}}\s?-?\s?[0-49](?:\d{{6}}|\d{{0,5}}\*{{1,6}}){_NUM_R}(?!\*)"), _resident(False), 100),
+    Rule("FRN", re.compile(rf"{_NUM_L}\d{{6}}\s?-?\s?[5-8](?:\d{{6}}|\d{{0,5}}\*{{1,6}}){_NUM_R}(?!\*)"), _resident(True), 100),
+    Rule("DRIVER_LICENSE", re.compile(
+        rf"(?:{_NUM_L}\d{{2}}|(?:서울|부산|경기|강원|충북|충남|전북|전남|경북|경남|제주|대구|인천|광주|대전|울산)\s?(?:\d{{2}})?)"
+        rf"[- ]\d{{2}}-\d{{6}}-\d{{2}}{_NUM_R}"), _license, 85),
+    Rule("PASSPORT", re.compile(r"(?<![A-Za-z\d-])[MSRODG](?:\d{8}|\d{3}[A-Z]\d{4})(?![A-Za-z\d-])"), _passport, 60),
+    Rule("PASSPORT", re.compile(r"(?:여권|passport)\s?(?:번호|No\.?)?\s?[:=]?\s?(?:은|는)?\s?(?P<v>[A-Z]{2}\d{7})(?![A-Za-z\d])", re.I), _always("여권번호 항목의 값"), 93),
+    Rule("PHONE", re.compile(
+        rf"(?:(?<![\dA-Za-z])(?<!\d-)|(?<=\())(?:(?:\+|(?<!\d ))82[ -]?\(?0?\)?|0)(?:1[016-9]|50\d|70|2|3[1-3]|4[1-4]|5[1-5]|6[1-4])"
+        rf"[)\-. ]{{0,2}}\d{{3,4}}[\-. ]?\d{{4}}{_NUM_R}"), _always("전화번호 형식"), 80),
+    Rule("BUSINESS_NO", re.compile(rf"{_NUM_L}(?:\d{{3}}-\d{{2}}-\d{{5}}|\d{{10}}|\d{{6}}-?\d{{7}}){_NUM_R}"), _business, 88),
+    Rule("ACCOUNT", re.compile(rf"{_NUM_L}(?:\d{{2,6}}(?:-\d{{1,8}}){{1,4}}|\d{{10,16}}){_NUM_R}"), _account, 55),
+    # 띄어 쓴 계좌번호는 은행 이름이나 '계좌'가 바로 붙어 있을 때만 본다.
+    Rule("ACCOUNT", re.compile(
+        rf"(?:(?:{_BANK})(?:은행|뱅크|뱅킹|증권)?|계좌(?:번호)?)(?:은|는)?\s?[:]?\s?(?P<v>\d{{2,6}}(?:[ -]\d{{2,8}}){{2,4}}){_NUM_R}", re.I), _account, 56),
+    Rule("ACCOUNT", re.compile(rf"{_NUM_L}(?P<v>\d{{2,6}}(?:[ -]\d{{2,8}}){{2,4}})(?=\s?(?:{_BANK}))", re.I), _account, 56),
+    Rule("VEHICLE", re.compile(r"(?<![\d가-힣])(?:[가-힣]{2}\s?)?\d{2,3}[가나다라마거너더러머버서어저고노도로모보소오조구누두루무부수우주바사아자허하호배]\s?\d{4}(?![\d,-]|\s?(?:원|만|억|년))"),
+         _always("차량번호 형식"), 65),
+    Rule("BIRTH_DATE", re.compile(
+        r"(?:생년월일|생일|출생일?|Date\s?of\s?Birth|DOB)[^\d\n]{0,10}(?P<v>(?P<y>\d{4}|\d{2})\s?[-./년]?\s?(?P<m>\d{1,2})\s?[-./월]?\s?(?P<d>\d{1,2})일?)(?!\d)", re.I), birth_check("생년월일 문맥의 날짜"), 75),
+    Rule("BIRTH_DATE", re.compile(
+        r"(?<!\d)(?P<v>(?P<y>\d{4}|\d{2})\s?[-./년]\s?(?P<m>\d{1,2})\s?[-./월]\s?(?P<d>\d{1,2})일?)(?=\s?(?:생(?![가-힣])|출생|태어))"), birth_check("생년월일 문맥의 날짜"), 75),
+    Rule("ADDRESS", re.compile(
+        r"(?<![가-힣])(?:(?:서울|부산|대구|인천|광주|대전|울산|세종|경기|강원|충청?[북남]|전라?[북남]|경상?[북남]|제주)"
+        r"(?:특별자치시|특별자치도|특별시|광역시|도|시)?\s{1,2}(?:[가-힣]{1,5}[시군구]\s{1,2}){0,2}|(?:[가-힣]{1,5}[시군구]\s{1,2}){1,2})"
+        r"(?:[가-힣]{1,6}[읍면]\s{1,2})?[가-힣]{1,8}\d{0,3}(?:대로|로|길|동|리|가)(?:\s?\d{1,4}(?:번?가?길|가))?\s?\d{1,5}(?:-\d{1,4})?(?:번지)?"
+        r"(?:,?\s?(?:\([가-힣\d, ]{1,20}\)\s?)?(?:[가-힣A-Za-z\d]{1,15}\s?)?(?:\d{1,4}동\s?)?\d{1,5}호|,?\s?\d{1,3}층)?"), _always("행정구역과 번지가 있는 주소"), 45),
+    Rule("ADDRESS", re.compile(
+        r"(?<![가-힣])(?:[가-힣]{1,6}동\s)?[가-힣A-Za-z\d]{2,15}(?:아파트|빌라|오피스텔|맨션|타운|빌|푸르지오|자이|힐스테이트|래미안|캐슬|파크|주공)?\s?\d{1,4}동\s?\d{1,5}호"),
+         _always("공동주택 동·호수"), 44),
+    Rule("ADDRESS", re.compile(r"(?<![가-힣])[가-힣]{1,8}(?:대로|로)(?:\s?\d{1,4}번?길)?\s\d{1,4}(?:-\d{1,3})?(?![\d,.-]|\s?(?:원|만|억|천|회|건|명|개|일|월|년|시|분|점|등급|%|차|번|호선|조|항))"),
+         _road, 15),
+    Rule("SECRET", re.compile(
+        r"(?:비밀번호|패스워드|password|passwd|\bPIN\b|인증번호|OTP|보안카드\s?번호)(?:\s?번호)?\s?(?:[:=]|은|는)\s?(?P<v>(?=[!-~]*\d)[!-~]{4,40})", re.I),
+         _always("비밀번호·인증번호 항목의 값"), 92),
+    Rule("INSURANCE", re.compile(r"(?:보험\s?)?증권\s?(?:번호|No\.?)\s?[:=]?\s?(?:은|는)?\s?(?P<v>[A-Za-z]{0,4}-?\d[\d-]{5,18}\d)", re.I), _always("보험증권번호 항목의 값"), 93),
+    Rule("CUSTOMER_ID", re.compile(r"(?:고객|회원|조합원)\s?(?:관리)?\s?(?:번호|ID|코드)\s?[:=]?\s?(?:은|는)?\s?(?P<v>(?=[A-Za-z_-]{0,8}\d)[A-Za-z\d][A-Za-z\d_-]{3,24})", re.I), _always("고객·회원번호 항목의 값"), 93),
+    Rule("CUSTOMER_ID", re.compile(r"\bUID\s?[:=]?\s?(?:은|는)?\s?(?P<v>\d{5,15})(?!\d)", re.I), _always("거래소·서비스 이용자번호 항목의 값"), 93),
+    Rule("CUSTOMS_ID", re.compile(r"(?<![A-Za-z\d])P\d{12}(?![A-Za-z\d])", re.I), _customs, 94),
+    Rule("ORDER_NO", re.compile(r"(?:주문|결제|예약|구매|승인)\s?(?:번호|ID|코드)\s?[:=]?\s?(?:은|는)?\s?(?P<v>(?=[A-Za-z_-]{0,8}\d)[A-Za-z\d][A-Za-z\d_-]{4,30})", re.I), _always("주문·결제번호 항목의 값"), 93),
+    Rule("TRACKING_NO", re.compile(r"(?:운송장|송장|택배|배송\s?조회|등기)\s?(?:번호)?\s?[:=]?\s?(?:은|는)?\s?(?P<v>\d[\d-]{8,18}\d)(?!\d)"), _always("운송장번호 항목의 값"), 93),
+    Rule("ACCESS_CODE", re.compile(r"(?:(?:공동\s?현관|현관(?:문)?|1층|출입문|대문|무인\s?택배함|택배함)\s?(?:출입)?\s?(?:비밀번호|비번|번호|코드|호출)?)\s?[:=]?\s?(?:은|는)?\s?(?P<v>[#*]?\d[\d#*]{2,11})(?![\d-]|\s?(?:원|층|호|동|번째))"),
+         _always("출입문 비밀번호 항목의 값"), 93),
+    Rule("EMPLOYEE_ID", re.compile(r"(?:사번|사원번호|직원번호|행번)\s?[:=]?\s?(?:은|는)?\s?(?P<v>(?=[A-Za-z_-]{0,8}\d)[A-Za-z\d][A-Za-z\d_-]{2,15})", re.I), _always("사번 항목의 값"), 93),
+    Rule("CI", re.compile(r"(?<![A-Za-z\d+/])[A-Za-z\d+/]{86}==(?![A-Za-z\d+/=])"), _always("CI 형식 (88자)"), 98),
+    Rule("CI", re.compile(r"(?:\bCI\b|\bDI\b|연계정보|중복가입확인정보)\s?(?:값)?\s?[:=]\s?(?P<v>[A-Za-z\d+/=]{40,88})", re.I), _always("CI/DI 항목의 값"), 97),
+
+    Rule("PERSON", re.compile(rf"(?<![가-힣]){_PERSON_LABEL}(?P<sep>(?:인|은|는|이)?\s{{0,3}}[:|]\s{{0,3}}|(?:인|은|는)?\s{{1,3}}|\()(?P<v>{_NAME})(?=(?:\s?{_TITLE})?{_JOSA}?(?![가-힣]))"), _person_label, 52),
+    Rule("PERSON", re.compile(rf"(?<![가-힣])(?P<v>{_NAME})(?=\s?{_TITLE}(?:{_JOSA}|께서는|께는|에게는|의|이신|이시|\W|$))"), _person_title, 51),
+    Rule("PERSON", re.compile(rf"(?<![가-힣])(?P<v>{_NAME})(?=\s{{0,2}}[(,/|\t:]?\s{{0,2}}(?:\+?82|01[016-9]|\d{{6}}-[1-8]|[A-Za-z0-9._%+-]{{1,64}}@))"), _person_adjacent, 50),
+    Rule("PERSON", re.compile(r"(?<![가-힣])(?P<v>[가-힣]{3,4})(?=님(?![가-힣]|\s?들)|님(?:께|의|은|이|을))"), _person_any, 20),
+    Rule("PERSON", re.compile(rf"(?:^|\n)[ \t]*(?P<v>{_NAME})(?=\s?:\s)"), _person_intro, 49),
+    Rule("PERSON", re.compile(rf"(?:저는|팀|부|과|점|은행|센터)\s(?P<v>{_NAME})(?=입니다|이라고)"), _person_intro, 49),
+    Rule("PERSON", re.compile(rf"(?<![가-힣])(?P<v>[{_SURNAMES}][가-힣]{{2}})(?={_JOSA}?(?![가-힣]))"), _person_bare, 10),
+
+    *crypto_facts("ko"),
+    *_facts("CREDIT_SCORE", "신용평점·등급 값",
+            rf"(?:신용\s?(?:점수|평점)|개인신용평점|(?:NICE|나이스|KCB|올크레딧)\s?(?:신용)?\s?(?:점수|평점)?){_GAP}(?P<v>\d{{3,4}}\s?점?)(?!\d)",
+            rf"신용\s?등급{_GAP}(?P<v>\d{{1,2}}\s?등급)"),
+    *_facts("LOAN", "대출·채무 금액", rf"{_LOAN}{_GAP}(?P<v>{MONEY})"),
+    *_facts("DELINQUENCY", "연체·채무불이행 사실",
+            rf"(?P<v>연체\s?(?:이력|횟수|일수|금액|금|기간)?\s?[:은는이가]?\s?(?:\d{{1,4}}\s?(?:회|일|개월|건|차례)|{MONEY}))",
+            r"(?P<v>\d{1,4}\s?(?:회|일|개월|건)\s?(?:이상\s)?연체)(?!\s?\d)",
+            r"(?P<v>(?:신용불량자?|채무불이행자?|금융채무불이행자?|대위변제)(?:\s?(?:명부|정보))?\s?(?:등록|등재|해제|발생|이력))"),
+    *_facts("INCOME", "소득 금액", rf"(?:연\s?소득|월\s?소득|소득\s?(?:금액|총액)?|연봉|월급|급여|월\s?수입|연\s?수입){_GAP}(?P<v>{MONEY})"),
+    *_facts("ASSET", "재산·금융자산 금액",
+            rf"(?:평가\s?(?:금액|액)|예수금|(?:예금|적금|계좌|통장|펀드|주식)\s?(?:잔액|잔고|평가액)|잔고|총\s?자산|순자산|재산\s?(?:총액|가액)?|보유\s?자산){_GAP}(?P<v>{MONEY})"),
+    *_facts("DEBT_RELIEF", "채무조정·회생·파산 사실",
+            r"(?P<v>(?:개인\s?회생|개인\s?파산|파산|회생|채무\s?조정|신용\s?회복|워크아웃|면책)\s?(?:절차|결정|지원)?\s?(?:신청|개시|인가|이력|진행|선고|결정|폐지|확정|중))"),
+    *_facts("TAX_ARREARS", "세금 체납 사실", rf"(?P<v>(?:국세|지방세|세금|건강보험료|국민연금)?\s?체납(?:액|금|이력|사실)?{_GAP}{MONEY})",
+            r"(?P<v>(?:국세|지방세|세금)\s?체납(?:\s?(?:이력|사실|중|자))?)"),
+    *_facts("INSURANCE", "보험계약·보험금 금액", rf"(?:보험금|보험료|해약\s?환급금|보험가입금액){_GAP}(?P<v>{MONEY})"),
+    *_facts("HEALTH", "병명과 진료 표현",
+            rf"(?P<v>{_DISEASE}(?:으로|로|을|를|이|가)?\s?(?:인한|인해|판정|진단|투병|치료|수술|병력|확진|입원|환자|앓|약\s?복용))",
+            rf"(?:병명|진단명|상병명?|병력|기왕증)\s?[:은는]?\s?(?P<v>{_DISEASE})"),
+    *_facts("SENSITIVE", "민감정보 표현",
+            r"(?P<v>(?:노동조합|노조)\s?(?:에\s)?(?:가입|탈퇴|조합원)|전과\s?\d{1,2}범|범죄\s?경력(?:\s?있음|\s?자료)?|(?:정당|[가-힣]{2,6}당)에?\s(?:가입|탈당|입당))"),
+    *_facts("JOB", "직장 정보", r"(?:재직\s?(?:회사|중인\s?회사)?|직장명?|근무처|회사명|직업)\s?(?:[:은는]\s?|\s)(?P<v>[가-힣A-Za-z㈜()&]{2,20}?)(?=(?:에서|에|이며|이고|입니다|으로|로|\s?근무)?(?:[\s,.)]|$))"),
+)

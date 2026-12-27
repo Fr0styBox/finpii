@@ -1,0 +1,67 @@
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+from pathlib import Path
+
+from .engine import Scanner
+from .llm import ChatLLM
+from .policy import Policy
+
+
+def _parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="finpii", description="문서의 개인정보를 찾아 1~3등급으로 분류합니다.")
+    p.add_argument("file", nargs="?", default="-", help="UTF-8 텍스트 파일. 생략하거나 -이면 표준 입력")
+    p.add_argument("--country", choices=("kr", "sg", "uk"), default="kr", help="문서의 나라 (기본: kr)")
+    out = p.add_mutually_exclusive_group()
+    out.add_argument("--json", action="store_true", help="JSON으로 출력")
+    out.add_argument("--redact", action="store_true", help="찾은 값을 가린 문서를 출력")
+    p.add_argument("--show-text", action="store_true", help="목록과 JSON에 찾은 원문을 포함")
+    p.add_argument("--policy", help="등급 정책 JSON 파일")
+    p.add_argument("--fail-on", type=int, choices=(1, 2, 3), help="이 등급 이상이 (의심 포함) 있으면 종료 코드 1")
+    p.add_argument("--mode", choices=("rules", "hybrid", "llm"), default="rules")
+    p.add_argument("--llm-model", help="hybrid/llm 모드에서 쓸 모델 이름")
+    p.add_argument("--llm-url", default="http://localhost:11434/v1", help="OpenAI 호환 API 주소 (기본: 로컬 Ollama)")
+    p.add_argument("--allow-external-llm", action="store_true", help="문서 일부를 외부 LLM으로 보내는 것을 허용")
+    return p
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = _parser()
+    args = parser.parse_args(argv)
+    try:
+        llm = None
+        if args.mode != "rules":
+            if not args.llm_model:
+                parser.error("--mode hybrid/llm에는 --llm-model이 필요합니다")
+            llm = ChatLLM(args.llm_model, args.llm_url, os.environ.get("FINPII_LLM_API_KEY"), args.allow_external_llm)
+        scanner = Scanner(args.country, policy=Policy.load(args.policy) if args.policy else None, mode=args.mode, llm=llm)
+        data = sys.stdin.buffer.read() if args.file == "-" else Path(args.file).read_bytes()
+        text = data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        parser.error("UTF-8 텍스트만 읽을 수 있습니다")
+    except (OSError, ValueError) as e:
+        parser.error(str(e))
+
+    result = scanner.scan(text)
+    if args.redact:
+        sys.stdout.write(result.redact())
+    elif args.json:
+        print(json.dumps(result.to_dict(args.show_text), ensure_ascii=False, indent=2))
+    else:
+        level = f"{result.level}등급" if result.level else "해당 없음"
+        print(f"문서 등급: {level}  (확정 {len(result.confirmed)}건, 의심 {len(result.suspected)}건, 정책 {result.policy_id})")
+        for e in result.entities:
+            line = text.count("\n", 0, e.start) + 1
+            shown = f"  {e.text!r}" if args.show_text else ""
+            mark = "확정" if e.status.value == "confirmed" else "의심"
+            print(f"  {line}행 {e.level}등급 [{mark}] {e.label}{shown} - {e.reason}")
+    for w in result.warnings:
+        print(f"경고: {w}", file=sys.stderr)
+    return int(bool(args.fail_on and result.potential_level and result.potential_level <= args.fail_on))
+
+
+if __name__ == "__main__":
+    sys.exit(main())
