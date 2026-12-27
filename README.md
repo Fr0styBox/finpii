@@ -10,10 +10,10 @@
 
 ## 사용법
 
-Python 3.10 이상이 필요합니다.
+아직 PyPI에 올리지 않았습니다. 저장소에서 설치하세요 (Python 3.10 이상).
 
 ```bash
-pip install finpii
+pip install .
 ```
 
 ```python

@@ -10,7 +10,7 @@ It finds numbers such as SSN, NRIC, NINO, cards and wallet addresses, and also c
 
 ## Usage
 
-Install with `pip install finpii` (Python 3.10+).
+Not on PyPI yet. Install from the repository (Python 3.10+): `pip install .`
 
 ```python
 from finpii import scan
