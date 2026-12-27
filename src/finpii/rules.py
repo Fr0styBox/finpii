@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+from bisect import bisect_right
 from dataclasses import dataclass
 from typing import Callable, Iterator, NamedTuple, Sequence
 
@@ -28,7 +29,9 @@ class Context:
         return self.text[self.end:self.end + n].split("\n", 1)[0]
 
     def near_identity(self, distance: int = 200) -> bool:
-        return any(s - distance <= self.end and self.start <= e + distance for s, e in self.identities)
+        # identities는 겹치지 않고 위치 순이라, 뒤쪽 한계 안의 마지막 항목이 가장 가깝다.
+        i = bisect_right(self.identities, (self.end + distance, float("inf")))
+        return i > 0 and self.start <= self.identities[i - 1][1] + distance
 
 
 # (확정 여부, 이유)를 돌려주거나, 개인정보가 아니면 None

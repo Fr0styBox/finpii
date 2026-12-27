@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from bisect import bisect_left
 from dataclasses import dataclass
 from typing import Iterable, Literal
 
@@ -70,11 +71,15 @@ def _repeat_names(text: str, matches: list[Match]) -> list[Match]:
 def _resolve(matches: Iterable[Match]) -> list[Match]:
     """겹치는 후보 중 확정, 우선순위, 길이 순으로 하나만 남긴다."""
     ranked = sorted(matches, key=lambda m: (not m.confirmed, -m.priority, m.start - m.end, m.start))
+    # 남긴 후보끼리는 겹치지 않으므로, 시작 위치 순으로 두면 양옆만 비교하면 된다.
     kept: list[Match] = []
+    starts: list[int] = []
     for m in ranked:
-        if all(m.end <= k.start or m.start >= k.end for k in kept):
-            kept.append(m)
-    return sorted(kept, key=lambda m: m.start)
+        i = bisect_left(starts, m.start)
+        if (i == 0 or kept[i - 1].end <= m.start) and (i == len(kept) or m.end <= starts[i]):
+            kept.insert(i, m)
+            starts.insert(i, m.start)
+    return kept
 
 
 class Scanner:

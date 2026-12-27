@@ -89,6 +89,16 @@ def test_every_policy_covers_its_rules_and_explains_levels(country):
     assert all(t["basis"] for t in s.policy.types.values() if t["grounds"] == "listed")
 
 
+def test_time_grows_linearly_with_many_items():
+    def took(n):
+        text = "성명: 김민수, 연락처 010-1234-5678, 대출 잔액 1억원, 카드 4111-1111-1111-1111\n" * n
+        began = time.perf_counter()
+        assert len(scan(text).entities) == 4 * n
+        return time.perf_counter() - began
+    took(100)
+    assert took(8000) < took(1000) * 24  # 선형이면 약 8배, 제곱이면 약 64배
+
+
 def test_country_names():
     assert Scanner("KR").country == "kr"
     assert Scanner("GB").country == "uk"
