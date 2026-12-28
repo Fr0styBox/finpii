@@ -1,32 +1,42 @@
 {
-  "id": "us@2026.12",
+  "id": "us@2026.12.2",
   "country": "us",
   "language": "en",
   "title": "United States default policy",
-  "checked_on": "2026-12-27",
+  "checked_on": "2026-12-28",
   "notes": [
     "US law does not define levels 1 to 3 for these items. The levels are this project's own scheme.",
     "There is no single federal privacy law. This policy combines federal rules and California law; other states may differ.",
     "grounds=listed: the cited text names this kind of item as sensitive. interpreted: this project's reading. custom: changed by the user.",
-    "CCPA (ae)(1)(B) covers account and card numbers in combination with a code or password that allows access."
+    "CCPA (ae)(1)(B) covers account and card numbers in combination with a code or password that allows access.",
+    "CCPA regulations (section 7001) also treat personal information of consumers known to be under 16 as sensitive. finpii does not judge age."
   ],
   "sources": [
     {
       "title": "California Consumer Privacy Act, Cal. Civ. Code 1798.140",
-      "version": "effective 2025-01-01 text",
-      "url": "https://cppa.ca.gov/regulations/pdf/ccpa_statute.pdf"
+      "version": "editions effective 2026-01-01 and 2027-01-01; subdivision (ae) is the same in both",
+      "url": "https://cppa.ca.gov/regulations/pdf/20270101_ccpa_statute.pdf",
+      "check_url": "https://cppa.ca.gov/regulations/",
+      "check": "20270101_ccpa_statute.pdf"
     },
     {
       "title": "FTC Safeguards Rule, 16 CFR 314.2",
-      "url": "https://www.ecfr.gov/current/title-16/section-314.2"
+      "url": "https://www.ecfr.gov/current/title-16/section-314.2",
+      "version": "last amended 2024-05-13",
+      "check_url": "https://www.ecfr.gov/api/versioner/v1/versions/title-16.json?part=314&section=314.2",
+      "check": "\"latest_amendment_date\":\"2024-05-13\""
     },
     {
       "title": "HIPAA Privacy Rule, 45 CFR 164.514",
-      "url": "https://www.ecfr.gov/current/title-45/section-164.514"
+      "url": "https://www.ecfr.gov/current/title-45/section-164.514",
+      "version": "last amended 2026-11-19",
+      "check_url": "https://www.ecfr.gov/api/versioner/v1/versions/title-45.json?part=164&section=164.514",
+      "check": "\"latest_amendment_date\":\"2026-11-19\""
     },
     {
       "title": "NIST SP 800-122, Guide to Protecting the Confidentiality of PII",
-      "url": "https://nvlpubs.nist.gov/nistpubs/Legacy/SP/nistspecialpublication800-122.pdf"
+      "url": "https://nvlpubs.nist.gov/nistpubs/Legacy/SP/nistspecialpublication800-122.pdf",
+      "version": "2010-04. NIST has said it plans to withdraw it after revising SP 800-60"
     },
     {
       "title": "IRS, Internal Revenue Manual 3.21.263 (ITIN format)",

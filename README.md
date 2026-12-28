@@ -158,11 +158,40 @@ A pattern search alone flags ordinary words, and an AI model is slow and cannot 
 
 Step 4 for Korean is new in version 0.4. On the same 28,142 test documents, precision in thorough mode rose from 57% to 99%, while the share fully masked fell from 96.3% to 94.3%.
 
-An optional LLM mode can judge the suspected items. It connects to local models unless you pass `allow_external=True`, and has been tested only against a fake server.
+### Add an AI model (optional)
+
+Rules struggle with casual chat, where first names appear alone. You can add a model of your choice.
+
+```python
+from finpii import ChatLLM, Scanner
+
+Scanner(mode="hybrid", llm="ollama/qwen3.5:9b", thorough=True)   # the model reviews suspected items
+Scanner(mode="llm", llm="lmstudio/your-model")                   # it also looks for missed items
+Scanner(mode="hybrid", llm=ChatLLM.choose("openai/your-model", allow_external=True))   # sends text outside
+```
+
+Services: `ollama`, `lmstudio`, `openai`, `anthropic`, `gemini`. For any other OpenAI-compatible server use `ChatLLM(model, base_url)`. API keys are read from `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` or `GEMINI_API_KEY`.
+
+Results on 1,200 lines of Korean chat (KDPII, 166 items) that were not used to write the rules or prompts, with Qwen3.5 9B running on a laptop:
+
+| | Found | Precision | Names found | Addresses found | Time per 20 lines |
+|---|---|---|---|---|---|
+| Rules, default | 74% | 99% | 52% | 25% | under 0.01 s |
+| Rules, thorough | 79% | 78% | 59% | 43% | under 0.01 s |
+| Thorough + `hybrid` | 74% | 100% | 48% | 32% | 2 s |
+| **Default + `llm`** | **89%** | 88% | **67%** | **86%** | 7 s |
+
+`hybrid` removes false alarms, and also a few real names. `llm` finds more. This is a small sample, and results depend on the model: a 4B model did clearly worse in our development tests.
+
+- Text goes to an outside service only if you pass `allow_external=True`. Confirmed values are masked first, but **suspected and missed values are sent as they are**.
+- The model cannot remove card, passport or national ID numbers. Items it rejects stay in `result.rejected`.
+- We have run it with local Qwen3.5 models only. The outside services have not been tested with a real key.
 
 ## Levels
 
 Korean levels follow the example table in the Korean privacy regulator's impact assessment guide (October 2025). **Singapore, UK and US law do not define such levels, so those are this project's own scheme.** The US has no single federal privacy law; the `us` policy draws on CCPA, the GLBA Safeguards Rule, HIPAA de-identification and NIST SP 800-122, and does not cover other state laws. Each item in the [policy files](https://github.com/datakim/finpii/tree/main/src/finpii/policies) lists its basis and says whether it is `listed` in the source or `interpreted` by this project. Have your compliance team review them, and override levels with your own JSON policy if needed.
+
+**Kept current.** On 28 December 2026 we compared the cited articles with the official texts; the policy files record each version. A [weekly check](https://github.com/datakim/finpii/blob/main/tools/check_sources.py) looks at the official sites and fails when a cited law changes. Seven sources, including all of Singapore's, have no automatic check and are reviewed by hand.
 
 ## Contributing
 

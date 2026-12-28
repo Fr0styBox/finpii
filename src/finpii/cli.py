@@ -7,7 +7,7 @@ import sys
 
 from .engine import Scanner
 from .files import read_bytes, read_file
-from .llm import ChatLLM
+from .llm import PROVIDERS, ChatLLM
 from .policy import Policy
 
 
@@ -23,7 +23,8 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("--policy", help="등급 정책 JSON 파일")
     p.add_argument("--fail-on", type=int, choices=(1, 2, 3), help="이 등급 이상이 (의심 포함) 있으면 종료 코드 1")
     p.add_argument("--mode", choices=("rules", "hybrid", "llm"), default="rules")
-    p.add_argument("--llm-model", help="hybrid/llm 모드에서 쓸 모델 이름")
+    p.add_argument("--llm", help="쓸 AI 모델. 서비스/모델 형식 (예: ollama/qwen3:8b). 서비스: " + ", ".join(PROVIDERS))
+    p.add_argument("--llm-model", help="--llm 대신, --llm-url과 함께 쓸 모델 이름")
     p.add_argument("--llm-url", default="http://localhost:11434/v1", help="OpenAI 호환 API 주소 (기본: 로컬 Ollama)")
     p.add_argument("--allow-external-llm", action="store_true", help="문서 일부를 외부 LLM으로 보내는 것을 허용")
     return p
@@ -35,9 +36,9 @@ def main(argv: list[str] | None = None) -> int:
     try:
         llm = None
         if args.mode != "rules":
-            if not args.llm_model:
-                parser.error("--mode hybrid/llm에는 --llm-model이 필요합니다")
-            llm = ChatLLM(args.llm_model, args.llm_url, os.environ.get("FINPII_LLM_API_KEY"), args.allow_external_llm)
+            if not args.llm and not args.llm_model:
+                parser.error("--mode hybrid/llm에는 --llm이 필요합니다")
+            llm = ChatLLM.choose(args.llm, args.allow_external_llm) if args.llm else ChatLLM(args.llm_model, args.llm_url, os.environ.get("FINPII_LLM_API_KEY"), args.allow_external_llm)
         scanner = Scanner(args.country, policy=Policy.load(args.policy) if args.policy else None, mode=args.mode, llm=llm, thorough=args.thorough)
         document = read_bytes(sys.stdin.buffer.read(), "") if args.file == "-" else read_file(args.file)
         text = document.text

@@ -10,7 +10,7 @@ from typing import Iterable, Literal
 from . import kr, sg, thorough as _thorough, uk, us
 from .common import IDENTITY
 from .files import read_file
-from .llm import LLM, find_missed, judge_suspects
+from .llm import LLM, ChatLLM, find_missed, judge_suspects
 from .policy import Policy
 from .rules import Match, Rule
 from .tables import find_tables
@@ -121,7 +121,7 @@ class Scanner:
     """
 
     def __init__(self, country: str = "kr", policy: Policy | None = None, mode: Mode = "rules",
-                 llm: LLM | None = None, extra_rules: Iterable[Rule] = (), thorough: bool = False):
+                 llm: LLM | str | None = None, extra_rules: Iterable[Rule] = (), thorough: bool = False):
         country = ALIASES.get(country.lower(), country.lower())
         if country not in PACKS:
             raise ValueError(f"지원하지 않는 국가입니다: {country} (지원: {', '.join(PACKS)})")
@@ -131,7 +131,7 @@ class Scanner:
             raise ValueError(f"mode='{mode}'에는 llm이 필요합니다")
         self.policy = policy or Policy.builtin(country)
         self.country = country
-        self.mode, self.llm = mode, llm
+        self.mode, self.llm = mode, ChatLLM.choose(llm) if isinstance(llm, str) else llm
         self.rules = (*PACKS[country], *(THOROUGH[country] if thorough else ()), *extra_rules)
         unknown = {r.type for r in self.rules} - self.policy.types.keys()
         if unknown:

@@ -1,0 +1,20 @@
+# 매주 인용한 법령이 개정됐는지 확인한다. 바뀌었으면 실패하고, 저장소 주인에게 알림이 간다.
+name: sources
+on:
+  schedule:
+    - cron: "0 0 * * 1"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["src/finpii/policies/**", "tools/check_sources.py", ".github/workflows/sources.yml"]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python tools/check_sources.py

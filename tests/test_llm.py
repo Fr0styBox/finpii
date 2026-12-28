@@ -100,3 +100,40 @@ def test_chat_client_errors(server, change):
     server.update(change)
     with pytest.raises(LLMError):
         ChatLLM("m", server["url"])("s", "u")
+
+
+def test_model_is_chosen_by_name(monkeypatch):
+    local = ChatLLM.choose("ollama/qwen3:8b")
+    assert (local.model, local.url) == ("qwen3:8b", "http://localhost:11434/v1/chat/completions")
+    monkeypatch.setenv("OPENAI_API_KEY", "k")
+    assert ChatLLM.choose("openai/some-model", allow_external=True).url.startswith("https://api.openai.com/")
+    monkeypatch.delenv("OPENAI_API_KEY")
+    with pytest.raises(ValueError, match="OPENAI_API_KEY"):
+        ChatLLM.choose("openai/some-model", allow_external=True)
+    for bad in ("qwen3:8b", "ollama/", "없는서비스/모델"):
+        with pytest.raises(ValueError, match="서비스"):
+            ChatLLM.choose(bad)
+
+
+@pytest.mark.parametrize("name", ["openai/x", "anthropic/x", "gemini/x"])
+def test_named_external_model_still_needs_consent(name):
+    with pytest.raises(ValueError, match="allow_external"):
+        scan(DOC, mode="hybrid", llm=name)
+
+
+def test_llm_cannot_remove_identity_numbers():
+    r = scan("이걸로 해주세요 4854-6260-7806-6277", mode="hybrid", llm=lambda s, u: '[{"id": 0, "verdict": "not_personal"}]')
+    assert [e.type for e in r.suspected] == ["CARD"] and "남김" in r.suspected[0].reason
+
+
+def test_implausible_answers_are_dropped():
+    answer = json.dumps([{"type": "PERSON", "text": t} for t in (".", "저", "회사", "2만원", "달빛여우")], ensure_ascii=False)
+    r = scan("저 회사 달빛여우 2만원.", mode="llm", llm=lambda s, u: answer)
+    assert [e.text for e in r.entities if e.source == "llm"] == ["달빛여우"]
+
+
+@pytest.mark.parametrize("answer", ['<think>[1] 고민 중</think>[{"type": "PERSON", "text": "달빛여우"}]',
+                                    '[{"type": "PERSON", "text": "달빛여우"}, {"type": "PERS'])
+def test_thinking_and_cut_off_answers_are_read(answer):
+    r = scan("별명은 달빛여우", mode="llm", llm=lambda s, u: answer)
+    assert [e.text for e in r.entities if e.source == "llm"] == ["달빛여우"]

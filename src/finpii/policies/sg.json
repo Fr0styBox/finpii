@@ -1,28 +1,35 @@
 {
-  "id": "sg@2026.12",
+  "id": "sg@2026.12.2",
   "country": "sg",
   "language": "en",
   "title": "Singapore default policy",
-  "checked_on": "2026-12-27",
+  "checked_on": "2026-12-28",
   "notes": [
     "Singapore law does not define levels 1 to 3. The levels are this project's own scheme.",
     "grounds=listed: the cited text names this kind of item. interpreted: this project's reading. custom: changed by the user.",
-    "The Schedule items apply together with a name or identification number (reg 3(1)(a))."
+    "The listed items in para 20.15(a) apply together with a full name or national identification number, and only if not publicly disclosed."
   ],
   "sources": [
     {
       "title": "Personal Data Protection Act 2012",
-      "url": "https://sso.agc.gov.sg/Act/PDPA2012"
+      "url": "https://sso.agc.gov.sg/Act/PDPA2012",
+      "checked": "the official site refuses automated access; check by hand"
     },
     {
-      "title": "Personal Data Protection (Notification of Data Breaches) Regulations 2021",
-      "url": "https://sso.agc.gov.sg/SL/PDPA2012-S64-2021",
-      "checked": "read from an unofficial mirror; the official site refused automated access"
+      "title": "PDPC Advisory Guidelines on Key Concepts in the PDPA",
+      "version": "revised 2026-04-29",
+      "url": "https://www.pdpc.gov.sg/assets/34058be5-ae13-4c40-89e6-1c945d19f65c",
+      "checked": "para 20.15 reproduces the list in the Notification of Data Breaches Regulations 2021"
     },
     {
       "title": "PDPC Advisory Guidelines on the PDPA for NRIC and other National Identification Numbers",
-      "version": "2018-08-31, update announced",
+      "version": "2018-08-31",
       "url": "https://www.pdpc.gov.sg/-/media/Files/PDPC/PDF-Files/Advisory-Guidelines/Advisory-Guidelines-for-NRIC-Numbers---310818.pdf"
+    },
+    {
+      "title": "PDPC: organisations to cease the use of NRIC numbers for authentication by 31 December 2026",
+      "version": "2026-02-02",
+      "url": "https://www.pdpc.gov.sg/news-and-events/press-room/2026/01/organisations-to-cease-the-use-of-nric-numbers-for-authentication-by-31--december-2026"
     }
   ],
   "types": {
@@ -31,7 +38,8 @@
       "level": 1,
       "category": "National identifier",
       "basis": [
-        "PDPC Advisory Guidelines on NRIC and other National Identification Numbers, para 1.4"
+        "PDPC Advisory Guidelines on NRIC and other National Identification Numbers, para 1.4",
+        "PDPC Advisory Guidelines on Key Concepts in the PDPA (rev. 29 April 2026), para 20.15(a), footnote 61"
       ],
       "grounds": "listed"
     },
@@ -49,7 +57,7 @@
       "level": 1,
       "category": "Health",
       "basis": [
-        "PDP (Notification of Data Breaches) Regulations 2021, Schedule Part 1 item 17-18"
+        "PDPC Advisory Guidelines on Key Concepts in the PDPA (rev. 29 April 2026), para 20.15(a)(xviii)-(xxii)"
       ],
       "grounds": "interpreted"
     },
@@ -67,7 +75,7 @@
       "level": 1,
       "category": "Credentials",
       "basis": [
-        "PDP (Notification of Data Breaches) Regulations 2021, reg 3(1)(b)"
+        "PDPC Advisory Guidelines on Key Concepts in the PDPA (rev. 29 April 2026), para 20.15(b)"
       ],
       "grounds": "listed"
     },
@@ -85,7 +93,7 @@
       "level": 1,
       "category": "Financial",
       "basis": [
-        "PDP (Notification of Data Breaches) Regulations 2021, Schedule Part 1 item 3"
+        "PDPC Advisory Guidelines on Key Concepts in the PDPA (rev. 29 April 2026), para 20.15(a)(iii)"
       ],
       "grounds": "listed"
     },
@@ -94,7 +102,7 @@
       "level": 1,
       "category": "Financial",
       "basis": [
-        "PDP (Notification of Data Breaches) Regulations 2021, Schedule Part 1 item 3"
+        "PDPC Advisory Guidelines on Key Concepts in the PDPA (rev. 29 April 2026), para 20.15(a)(iii), (b)"
       ],
       "grounds": "interpreted"
     },
@@ -103,7 +111,7 @@
       "level": 1,
       "category": "Financial",
       "basis": [
-        "PDP (Notification of Data Breaches) Regulations 2021, Schedule Part 1 item 4"
+        "PDPC Advisory Guidelines on Key Concepts in the PDPA (rev. 29 April 2026), para 20.15(a)(iv)"
       ],
       "grounds": "listed"
     },
@@ -112,7 +120,7 @@
       "level": 1,
       "category": "Financial",
       "basis": [
-        "PDP (Notification of Data Breaches) Regulations 2021, Schedule Part 1 item 4"
+        "PDPC Advisory Guidelines on Key Concepts in the PDPA (rev. 29 April 2026), para 20.15(a)(iv)"
       ],
       "grounds": "interpreted"
     },
@@ -121,7 +129,7 @@
       "level": 1,
       "category": "Financial",
       "basis": [
-        "PDP (Notification of Data Breaches) Regulations 2021, Schedule Part 1 item 11, 16"
+        "PDPC Advisory Guidelines on Key Concepts in the PDPA (rev. 29 April 2026), para 20.15(a)(viii), (xiii)"
       ],
       "grounds": "listed"
     },
@@ -130,7 +138,7 @@
       "level": 1,
       "category": "Financial",
       "basis": [
-        "PDP (Notification of Data Breaches) Regulations 2021, Schedule Part 1 item 14, 16"
+        "PDPC Advisory Guidelines on Key Concepts in the PDPA (rev. 29 April 2026), para 20.15(a)(xi), (xiii)"
       ],
       "grounds": "interpreted"
     },
@@ -139,7 +147,7 @@
       "level": 1,
       "category": "Financial",
       "basis": [
-        "PDP (Notification of Data Breaches) Regulations 2021, Schedule Part 1 item 14"
+        "PDPC Advisory Guidelines on Key Concepts in the PDPA (rev. 29 April 2026), para 20.15(a)(xi)"
       ],
       "grounds": "listed"
     },
@@ -148,7 +156,7 @@
       "level": 1,
       "category": "Financial",
       "basis": [
-        "PDP (Notification of Data Breaches) Regulations 2021, Schedule Part 1 item 1"
+        "PDPC Advisory Guidelines on Key Concepts in the PDPA (rev. 29 April 2026), para 20.15(a)(i)"
       ],
       "grounds": "listed"
     },
@@ -157,7 +165,7 @@
       "level": 1,
       "category": "Financial",
       "basis": [
-        "PDP (Notification of Data Breaches) Regulations 2021, Schedule Part 1 item 8-9, 15"
+        "PDPC Advisory Guidelines on Key Concepts in the PDPA (rev. 29 April 2026), para 20.15(a)(v)-(vi), (xii)"
       ],
       "grounds": "listed"
     },
@@ -166,7 +174,7 @@
       "level": 1,
       "category": "Financial",
       "basis": [
-        "PDP (Notification of Data Breaches) Regulations 2021, Schedule Part 1 item 14, 16"
+        "PDPC Advisory Guidelines on Key Concepts in the PDPA (rev. 29 April 2026), para 20.15(a)(xi), (xiii)"
       ],
       "grounds": "interpreted"
     },
@@ -175,7 +183,7 @@
       "level": 1,
       "category": "Financial",
       "basis": [
-        "PDP (Notification of Data Breaches) Regulations 2021, Schedule Part 1 item 17"
+        "PDPC Advisory Guidelines on Key Concepts in the PDPA (rev. 29 April 2026), para 20.15(a)(xviii)"
       ],
       "grounds": "listed"
     },
@@ -202,7 +210,7 @@
       "level": 1,
       "category": "Credentials",
       "basis": [
-        "PDPA 2012, s 2(1)"
+        "PDPC Advisory Guidelines on Key Concepts in the PDPA (rev. 29 April 2026), para 20.15(a)(xxv)"
       ],
       "grounds": "interpreted"
     },
