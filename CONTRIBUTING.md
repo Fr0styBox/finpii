@@ -29,6 +29,7 @@ uv run pytest
 | `src/finpii/tables.py` | 표의 열 제목으로 찾기 / column titles in tables |
 | `src/finpii/thorough.py` | 꼼꼼히 찾기 / thorough mode |
 | `src/finpii/files.py` | 파일에서 텍스트 뽑기 / file reading |
+| `src/finpii/redact.py` | 서식 그대로 가려서 저장하기 / masked copies of files |
 | `src/finpii/policies/*.json` | 등급과 근거 / levels and sources. 법령 개정 확인 / check for changes: `python tools/check_sources.py` |
 | `src/finpii/llm.py` | AI 모델 연결 / optional AI model |
 

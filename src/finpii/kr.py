@@ -6,6 +6,7 @@ from .common import NUM_L as _NUM_L, NUM_R as _NUM_R
 from .common import always as _always, birth_check, common_rules, crypto_facts, digits as _digits, facts, luhn, valid_date as _valid_date
 from .korean import everyday, name_score, noun_like, ordinary, strictly_ordinary
 from .rules import Check, Context, Rule
+from .tables import is_title
 
 
 # ── 검증값 ──────────────────────────────────────────────
@@ -167,7 +168,7 @@ def _sure(name: str) -> bool:
 def _any_after_name_label(m: re.Match, c: Context):
     """'성명: ○○○'처럼 이름 칸에 적힌 값. 드문 성씨와 외국인 이름도 받는다."""
     name = m.group("v")
-    if name in _NOT_NAMES or _LABEL_WORD.match(name) or name in ("미정", "없음", "해당없음", "미상", "본인", "동일", "비공개", "확인", "필수"):
+    if name in _NOT_NAMES or _LABEL_WORD.match(name) or is_title(name) or name in ("미정", "없음", "해당없음", "미상", "본인", "동일", "비공개", "확인", "필수"):
         return None
     if re.search(r"명$|성\s?함$|이\s?름$|(?:분|사람)$", m.group("label")):
         return True, "이름 항목의 값"
@@ -192,7 +193,7 @@ def _speaker(m: re.Match, c: Context):
 
 def _person_label(m: re.Match, c: Context):
     name = m.group("v")
-    if name in _NOT_NAMES or _LABEL_WORD.match(name):
+    if name in _NOT_NAMES or _LABEL_WORD.match(name) or is_title(name):
         return None
     if ":" in m.group("sep") or "|" in m.group("sep"):
         return True, "이름 항목의 값"

@@ -13,7 +13,7 @@ from .rules import Match
 
 _HANGUL_NAME = re.compile(r"[가-힣]{2,5}|[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'’.-]+(?: [A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'’.-]*){0,4}")
 
-_OTHER_TITLE = re.compile(r"(?:.명|번호|코드|일자|일시|날짜|구분|여부|부서|직급|직책|비고|메모|금액|상태|유형)$|\b(?:id|code|date|type|status|amount|city|country|state|notes?)$", re.I)
+_OTHER_TITLE = re.compile(r"^(?:합계|총계|소계|누계|총합|평균|전체|없음|미정|미상|해당 ?없음|비공개)$|(?:.명|번호|코드|일자|일시|날짜|구분|여부|부서|직급|직책|비고|메모|금액|상태|유형)$|\b(?:id|code|date|type|status|amount|city|country|state|notes?)$", re.I)
 _SENTENCE = re.compile(r"[.?!]$|(?:니다|세요|다|요)\.?$")
 
 
@@ -111,7 +111,7 @@ def _cells(line: str, base: int, sep: str) -> list[tuple[int, int]] | None:
         i += 1
 
 
-def _is_title(value: str) -> bool:
+def is_title(value: str) -> bool:
     value = re.sub(r"[\s_\\]+", " ", value).strip()
     return len(value) <= 40 and any(p.fullmatch(value) for p, _, _ in _COLUMNS)
 
@@ -165,13 +165,14 @@ def find_tables(text: str, allowed: set[str], ko: bool) -> Iterator[Match]:
             if re.fullmatch(r"[\s|:+-]+", line) and "-" in line:
                 continue  # 마크다운 표의 구분선
             cells = _cells(line, base, sep) if sep in line or width == 1 else None
-            if cells and abs(len(cells) - width) <= 1:
+            # 엑셀은 뒤쪽 빈칸을 적지 않아 행이 제목 줄보다 짧을 수 있다.
+            if cells and (abs(len(cells) - width) <= 1 or sep == "\t" and 2 <= len(cells) < width):
                 again = _header(text, cells)
                 if len(again) < 2:
                     for i, (kind, shape, title) in columns.items():
                         if i < len(cells):
                             a, b = cells[i]
-                            if a < b and shape(text[a:b]) and not _is_title(text[a:b]):
+                            if a < b and shape(text[a:b]) and not is_title(text[a:b]):
                                 yield Match(kind, a, b, _sure(kind, heads), f"'{title}' 열의 값" if ko else f"value in the '{title}' column", 90)
                     continue
             columns = {}

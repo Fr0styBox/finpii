@@ -15,6 +15,7 @@ Use it before you share a file, hand records to a vendor or send a document to a
 - **Every level has a source.** Each item lists the law or guideline behind its level.
 - **It shows its doubts.** Clear matches are `confirmed`; unclear ones are `suspected`, for a person to check.
 - **It reads files.** PDF, Excel, Word, PowerPoint, Korean HWP/HWPX and email.
+- **It saves a masked copy with the same layout.** PDF, Excel, Word, PowerPoint and HWPX.
 - **Your documents stay on your machine.** The default mode uses rules only, with no network access, and takes a few milliseconds per document.
 
 It covers South Korea, Singapore, the United Kingdom and the United States.
@@ -117,7 +118,7 @@ pip install "finpii[files]"   # adds PDF and HWP
 ```
 
 ```python
-from finpii import scan, scan_file
+from finpii import redact_file, scan, scan_file
 
 r = scan("Client name: John Carter, SSN 219-09-9999, FICO score 742", country="us")
 
@@ -128,15 +129,42 @@ r.redact()     # 'Client name: [Name], SSN [Social Security number], FICO score 
 
 r = scan_file("statement.pdf", country="us", thorough=True)   # miss less, check more
 r.warnings     # parts that could not be read, such as scanned pages
+
+redact_file("statement.pdf", "statement-masked.pdf", country="us")   # same layout, personal data masked
 ```
 
 ```bash
-finpii statement.pdf --country uk --redact
+finpii statement.pdf --country uk --redact               # print the masked text
+finpii clients.xlsx --country uk -o clients-masked.xlsx   # save a masked copy of the file
 ```
 
 `country` is `kr` (default), `sg`, `uk` or `us`. Command-line messages are in Korean; labels and reasons are in English for `sg`, `uk` and `us`.
 
-`redact()` masks the extracted text, not the original file. Scanned pages need OCR first. Old Office formats, password-protected files and distribution-locked HWP files are not supported.
+Scanned pages need OCR first. Old Office formats, password-protected files and distribution-locked HWP files are not supported.
+
+## Mask a file and keep its layout
+
+<img alt="A loan application and its masked copy: same layout, with the name, date of birth, phone, SSN and credit score blacked out" src="https://raw.githubusercontent.com/datakim/finpii/main/docs/masked-en.png">
+
+This is the real output of `redact_file("application.pdf", "masked.pdf", country="us")` on a made-up form. The original file is never changed.
+
+| Format | How it is masked |
+|---|---|
+| pdf | Black boxes, and **the page becomes a picture**, so no text is left under a box. You cannot search or copy text on that page. Pages with nothing to mask normally keep their text |
+| xlsx, xlsm, docx, pptx, hwpx | Only the value changes, to `[Name]` for example. Fonts, tables, pictures and other formulas stay |
+| html, csv, json, txt, md and similar | Only the value changes. The rest of the file and its encoding stay |
+
+- **Hidden copies are masked too:** link addresses, tracked changes, comments and their authors, hidden sheets, formulas, data stored in charts and pivot tables, document properties, and embedded Office files.
+- **The result is read again before it is saved.** If a masked value is still there, finpii raises `RedactionError` and saves nothing.
+- Confirmed and suspected items are both masked by default. Use `include_suspected=False` for confirmed only, `levels=[1]` for level 1 only, and `thorough=True` to miss less.
+
+**Know the limits**
+
+- **Only what finpii finds is masked.** Missed items stay visible, so have a person check the file before you share it.
+- **Text inside pictures is not masked:** photos, scanned pages, stamps and signatures.
+- Save hwp files as hwpx first. Emails (eml) cannot be saved as a masked copy yet.
+- Pivot tables are set to recalculate when the file opens. Digital signatures are removed because the content has changed.
+- We tested about 1,800 public sample files and compared the Word, Excel and PowerPoint results with the originals in Microsoft's Open XML validator. We have not opened each one in Office or Hancom. If a file does not open, please tell us.
 
 ## How it works
 
@@ -199,7 +227,7 @@ Korean levels follow the example table in the Korean privacy regulator's impact 
 
 ## Contributing
 
-Everyone is welcome, with or without code. The most useful thing you can send is an example that finpii missed or got wrong: [open an issue](https://github.com/datakim/finpii/issues/new/choose). We would also like help with name and address recall, new countries, level sources, OCR, and masking inside the original file. See the [contributing guide](https://github.com/datakim/finpii/blob/main/CONTRIBUTING.md).
+Everyone is welcome, with or without code. The most useful thing you can send is an example that finpii missed or got wrong: [open an issue](https://github.com/datakim/finpii/issues/new/choose). We would also like help with name and address recall, new countries, level sources, and OCR. See the [contributing guide](https://github.com/datakim/finpii/blob/main/CONTRIBUTING.md).
 
 **Never put real personal data in issues or tests.**
 

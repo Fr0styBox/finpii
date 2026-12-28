@@ -125,3 +125,17 @@ def test_credit_score_before_punctuation(country, tail):
 def test_fico_model_version_is_not_the_score():
     r = scan("Name: John Carter, FICO 8 score: 742, active", country="us")
     assert [e.text for e in r.entities if e.type == "CREDIT_SCORE"] == ["742"]
+
+
+@pytest.mark.parametrize("text, name, confirmed", [
+    ("Name: CARTER, JOHN A. DOB 11/17/1963", "CARTER, JOHN A.", True), ("Patient name: Smith, Anna M. was seen", "Smith, Anna M.", True),
+    ("Patient: O'BRIEN, MARY", "O'BRIEN, MARY", True), ("Name: ALENAZI, HALIMA", "ALENAZI, HALIMA", False), ("Name: John Carter, Texas", "John Carter", True),
+])
+def test_surname_first(text, name, confirmed):
+    r = scan(text, country="us")
+    assert [e.text for e in (r.confirmed if confirmed else r.suspected) if e.type == "PERSON"] == [name]
+
+
+@pytest.mark.parametrize("text", ["Beneficiary: ACME, INC", "File name: Report, Annual", "Product name: Tea, Green"])
+def test_comma_is_not_always_a_name(text):
+    assert not scan(text, country="us").entities

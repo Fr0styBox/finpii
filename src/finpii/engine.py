@@ -12,6 +12,7 @@ from .common import IDENTITY
 from .files import read_file
 from .llm import LLM, ChatLLM, find_missed, judge_suspects
 from .policy import Policy
+from .redact import redact_file as _redact_file
 from .rules import Match, Rule
 from .tables import find_tables
 from .types import Entity, Result, Status
@@ -171,6 +172,17 @@ class Scanner:
         return result
 
 
+    def redact_file(self, path: str | Path, output: str | Path, levels: Iterable[int] = (1, 2, 3), include_suspected: bool = True,
+                    overwrite: bool = False, dpi: int = 200) -> Result:
+        """원본 서식을 살린 채 가려서 output에 저장한다. 원본은 바꾸지 않는다.
+
+        txt, csv, json, html, docx, xlsx, pptx, hwpx, pdf를 지원한다. PDF에서 가린 쪽은 그림이 된다(dpi는 그 해상도).
+        저장하기 전에 다시 읽어 확인하고, 가린 값이 남아 있으면 저장하지 않고 RedactionError를 낸다.
+        그림 속 글자처럼 가리지 못한 부분은 result.warnings에 남는다.
+        """
+        return _redact_file(self.scan, path, output, levels, include_suspected, overwrite, dpi)
+
+
 def scan_file(path: str | Path, **options) -> Result:
     """파일 하나를 검사한다. 옵션은 :class:`Scanner`와 같다."""
     return Scanner(**options).scan_file(path)
@@ -179,3 +191,9 @@ def scan_file(path: str | Path, **options) -> Result:
 def scan(text: str, **options) -> Result:
     """한 번만 쓸 때의 지름길. 옵션은 :class:`Scanner`와 같다."""
     return Scanner(**options).scan(text)
+
+
+def redact_file(path: str | Path, output: str | Path, levels: Iterable[int] = (1, 2, 3), include_suspected: bool = True, overwrite: bool = False,
+                dpi: int = 200, **options) -> Result:
+    """파일의 개인정보를 가려 새 파일로 저장한다. :meth:`Scanner.redact_file`과 같다."""
+    return Scanner(**options).redact_file(path, output, levels, include_suspected, overwrite, dpi)

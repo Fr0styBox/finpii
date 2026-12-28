@@ -4,12 +4,15 @@ from __future__ import annotations
 import re
 
 from .common import SEP, always, common_rules, crypto_facts, digits, facts, valid_date
-from .names import LINK, WORD, NameRule
+from .names import LINK, WORD, NameRule, _lists
 from .rules import Check, Context, Rule
 
 _WORD, _LINK = WORD, LINK
 NAME = rf"(?:{_WORD}|[A-Z]\.)(?:[ ](?:{_LINK}[ ])?(?:{_WORD}|[A-Z]\.)){{1,4}}"
 _CAPS_NAME = r"[A-Z][A-ZÀ-ÖØ-Þ'-]{1,30}(?:[ ](?:(?:BIN|BINTE|S/O|D/O)[ ])?[A-Z][A-ZÀ-ÖØ-Þ'-]{0,30}){1,4}"
+
+# 'Carter, John A.' 처럼 성을 먼저 쓰는 형식. 이름 칸에서만 쓴다.
+_LAST_FIRST = rf"(?:{_WORD}(?:[ ]{_WORD})?,[ ]?{_WORD}|[A-ZÀ-ÖØ-Þ][A-ZÀ-ÖØ-Þ'-]{{1,30}}(?:[ ][A-ZÀ-ÖØ-Þ'-]{{2,30}})?,[ ]?[A-ZÀ-ÖØ-Þ][A-ZÀ-ÖØ-Þ'-]{{1,30}})(?:[ ][A-Z]\b\.?)?"
 
 _NOT_NAME = re.compile(
     r"\b(?:Customers?|Clients?|Sir|Madam|Valued|Team|All|Members?|Users?|Hiring|Manager|Support|Services?|Bank|Limited|Ltd|Pte|LLP|Plc|Inc|"
@@ -25,6 +28,14 @@ def person(reason: str, confirmed: bool = True) -> Check:
     def check(m: re.Match, c: Context):
         return None if _NOT_NAME.search(m.group("v")) else (confirmed, reason)
     return check
+
+
+def _last_first(m: re.Match, c: Context):
+    last, first = re.split(r",\s?", m.group("v"), maxsplit=1)
+    common = _lists()[0]
+    if _NOT_NAME.search(m.group("v")) or " " in last and last.split()[0].capitalize() in common:
+        return None  # 'John Carter, Texas'
+    return first.split()[0].capitalize() in common, "labelled as a name, surname first"
 
 
 # 표지가 없어도 이름일 가능성을 알려 주는 흔한 이름과 싱가포르 화교 성씨. 의심으로만 쓴다.
@@ -128,6 +139,9 @@ def english_rules(currency: str, plain_number: str) -> tuple[Rule, ...]:
             rf"(?:(?<![A-Za-z] )name|(?:full|customer|client|cardholder|patient|first and last|legal|first|last|family|given|borrower|recipient|beneficiary|applicant|employee|participant|guest|student|member|tenant|reviewer|contact|owner|buyer|seller|witness|passenger|parent|spouse)(?:[ _]full)?[ _]name|account holder|payer|beneficiary|payee|recipient|card ?holder|policy ?holder|"
             rf"insured|applicant|borrower|guarantor|contact person|ship to|deliver to|bill to|sold to|attn|sender|patient|employee|tenant|landlord)[\"'*]{{0,3}}\s?(?:is\s|[:=][*\"'\s]{{0,6}}))"
             rf"(?P<v>{NAME}|{_CAPS_NAME})(?![A-Za-z])"), person("labelled as a name"), 52),
+        Rule("PERSON", re.compile(
+            rf"(?i:(?<![A-Za-z])(?:(?<![A-Za-z] )name|(?:full|legal|customer|client|patient|applicant|borrower|employee|member|insured|student|tenant|cardholder|contact)[ _]name|patient|applicant|borrower|beneficiary|payee|payer|insured|employee|tenant|guarantor|account holder|card ?holder|policy ?holder|spouse|physician|doctor)"
+            rf"[\"'*]{{0,3}}\s?[:=][*\"'\s]{{0,6}})(?P<v>{_LAST_FIRST})(?![A-Za-z])"), _last_first, 53),
         Rule("PERSON", re.compile(rf"(?i:(?<![A-Za-z])(?:(?:first|last|family|given|middle)[ _]name|surname|forename)[\"'*]{{0,3}}(?:\s?[:=][*\"'\s]{{0,6}}|\sis\s))(?P<v>{_WORD}(?:[ ]{_WORD}){{0,3}})(?![A-Za-z])"), person("labelled as a name"), 51),
         Rule("PERSON", re.compile(rf"(?<![A-Za-z])(?:Mr|Mrs|Ms|Mx|Miss|Mister|Mdm|Madam|Madame|Dr|Doctor|Prof|Professor|MR|MRS|MS|MDM|DR)\.? (?P<v>{NAME}|{_CAPS_NAME}|{_WORD})(?![A-Za-z])"),
              person("name after a title"), 51),

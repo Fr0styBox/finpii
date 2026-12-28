@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import ctypes
 import io
+import json
 import re
 import struct
 import threading
@@ -15,6 +16,7 @@ import zipfile
 import zlib
 from datetime import datetime, timedelta
 from email import message_from_bytes, policy
+from html import unescape
 from html.parser import HTMLParser
 from pathlib import Path
 from typing import NamedTuple
@@ -26,6 +28,18 @@ MAX_UNPACKED = 300 * 1024 * 1024  # 압축을 푼 크기의 한계 (압축 폭�
 class Document(NamedTuple):
     text: str
     warnings: list[str]
+
+
+# (글자, 자리). 자리는 그 글자가 파일의 어디에 적혀 있는지이고, 줄바꿈처럼 읽으면서 넣은 글자는 None이다.
+# 가린 파일을 저장할 때(redact.py) 이 자리를 고친다. zip+XML은 (파트 이름, 요소, 종류), HTML은 (시작, 끝).
+Piece = tuple[str, "tuple | None"]
+
+
+def _text(pieces: list[Piece]) -> str:
+    # 엑셀은 긴 글자 하나를 수많은 칸이 함께 쓸 수 있어, 작은 파일도 엄청나게 불어날 수 있다.
+    if sum(len(p[0]) for p in pieces) > MAX_UNPACKED:
+        raise UnsupportedFile("압축을 푼 크기가 너무 큽니다")
+    return "".join(p[0] for p in pieces)
 
 
 class UnsupportedFile(ValueError):
@@ -52,7 +66,7 @@ def read_bytes(data: bytes, suffix: str) -> Document:
                 warnings = ["파일에서 글자를 찾지 못했습니다"]
             return Document(text, warnings)
         if suffix in TEXT_TYPES:
-            return Document(decode(data), [])
+            return Document(plain_text(decode(data), suffix), [])
     except UnsupportedFile:
         raise
     except (zipfile.BadZipFile, ElementTree.ParseError, KeyError, IndexError, struct.error, zlib.error, OSError, ValueError, RuntimeError) as e:
@@ -73,9 +87,13 @@ def _sniff(data: bytes, suffix: str) -> str:
 
 
 def decode(data: bytes) -> str:
-    """UTF-8, UTF-16, CP949(EUC-KR) 순으로 시도한다. 영어권 문서에 흔한 CP1252는 마지막에 본다."""
+    return decode_as(data)[0]
+
+
+def decode_as(data: bytes) -> tuple[str, str]:
+    """(글자, 인코딩). UTF-8, UTF-16, CP949(EUC-KR) 순으로 시도한다. 영어권 문서에 흔한 CP1252는 마지막에 본다."""
     if data[:2] in (b"\xff\xfe", b"\xfe\xff"):
-        return data.decode("utf-16")
+        return data.decode("utf-16"), "utf-16"
     for encoding in ("utf-8-sig", "cp949", "cp1252"):
         try:
             text = data.decode(encoding)
@@ -83,25 +101,45 @@ def decode(data: bytes) -> str:
             continue
         if "\0" in text:
             break
-        return text
+        return text, "utf-8" if encoding == "utf-8-sig" and data[:3] != b"\xef\xbb\xbf" else encoding
     raise UnsupportedFile("텍스트 파일이 아니거나 알 수 없는 인코딩입니다")
+
+
+def _unescape(m: re.Match) -> str:
+    raw = m.group()
+    if raw[1] != "u":
+        return raw
+    c = json.loads(f'"{raw}"')
+    return c if ord(c[0]) >= 0xA0 and not "\ud800" <= c[0] <= "\udfff" or len(c) == 1 and ord(c) > 0xFFFF else raw
+
+
+def plain_text(text: str, suffix: str) -> str:
+    r"""JSON의 '\uae40' 같은 표기를 글자로 바꾼다. 뜻이 같은 JSON이다."""
+    if suffix in (".json", ".jsonl"):
+        return re.sub(r"\\(?:u[dD][89abAB][\da-fA-F]{2}\\u[dD][c-fC-F][\da-fA-F]{2}|u[\da-fA-F]{4}|[^u])", _unescape, text)
+    return text
 
 
 # ── zip + XML 계열 ──────────────────────────────────────
 
-def _open(data: bytes) -> zipfile.ZipFile:
-    z = zipfile.ZipFile(io.BytesIO(data))
-    if sum(i.file_size for i in z.infolist()) > MAX_UNPACKED:
-        raise UnsupportedFile("압축을 푼 크기가 너무 큽니다")
-    return z
+class Package:
+    """zip으로 묶은 XML 문서. 읽은 파트를 기억해, 같은 요소를 나중에 고칠 수 있게 한다."""
 
+    def __init__(self, data: bytes):
+        self.zip = zipfile.ZipFile(io.BytesIO(data))
+        if sum(i.file_size for i in self.zip.infolist()) > MAX_UNPACKED:
+            raise UnsupportedFile("압축을 푼 크기가 너무 큽니다")
+        self.names = self.zip.namelist()
+        self.roots: dict[str, ElementTree.Element] = {}
 
-def _xml(z: zipfile.ZipFile, name: str) -> ElementTree.Element:
-    raw = z.read(name)
-    plain = raw.replace(b"\0", b"")  # UTF-16으로 적은 선언도 찾는다
-    if b"<!DOCTYPE" in plain or b"<!ENTITY" in plain:
-        raise UnsupportedFile("문서 안에 허용하지 않는 XML 선언이 있습니다")
-    return ElementTree.fromstring(raw)
+    def xml(self, name: str) -> ElementTree.Element:
+        if name not in self.roots:
+            raw = self.zip.read(name)
+            plain = raw.replace(b"\0", b"")  # UTF-16으로 적은 선언도 찾는다
+            if b"<!DOCTYPE" in plain or b"<!ENTITY" in plain:
+                raise UnsupportedFile("문서 안에 허용하지 않는 XML 선언이 있습니다")
+            self.roots[name] = ElementTree.fromstring(raw)
+        return self.roots[name]
 
 
 def _tag(e: ElementTree.Element) -> str:
@@ -113,17 +151,36 @@ def _numbered(names: list[str], pattern: str) -> list[str]:
     return [n for _, n in sorted(found)]
 
 
-def _blocks(root: ElementTree.Element, para: str, row: str, cell: str, text: str, breaks: dict[str, str]) -> str:
-    """문단은 줄로, 표의 행은 탭으로 나눈 한 줄로 만든다."""
-    lines: list[str] = []
+def _slots(name: str, e: ElementTree.Element) -> list[Piece]:
+    """요소 안의 글자를 적힌 순서대로."""
+    out: list[Piece] = [(e.text, (name, e, "text"))] if e.text else []
+    for child in e:
+        out += _slots(name, child)
+        if child.tail:
+            out.append((child.tail, (name, child, "tail")))
+    return out
 
-    def inline(e: ElementTree.Element, out: list[str]) -> None:
+
+def _join(groups: list[list[Piece]], sep: str) -> list[Piece]:
+    out: list[Piece] = []
+    for i, g in enumerate(groups):
+        if i:
+            out.append((sep, None))
+        out += g
+    return out
+
+
+def _blocks(name: str, root: ElementTree.Element, para: str, row: str, cell: str, text: str, breaks: dict[str, str]) -> list[Piece]:
+    """문단은 줄로, 표의 행은 탭으로 나눈 한 줄로 만든다."""
+    lines: list[list[Piece]] = []
+
+    def inline(e: ElementTree.Element, out: list[Piece]) -> None:
         for child in e:
             t = _tag(child)
             if t == text:
-                out.append("".join(child.itertext()))
+                out += _slots(name, child)
             elif t in breaks:
-                out.append(breaks[t])
+                out.append((breaks[t], None))
             elif t == row or t == "tbl":
                 walk(child)
             else:
@@ -132,18 +189,18 @@ def _blocks(root: ElementTree.Element, para: str, row: str, cell: str, text: str
     def walk(e: ElementTree.Element) -> None:
         t = _tag(e)
         if t == para:
-            out: list[str] = []
+            out: list[Piece] = []
             inline(e, out)
-            lines.append("".join(out))
+            lines.append(out)
         elif t == row:
             cells = []
             for c in e:
                 if _tag(c) == cell:
                     mark = len(lines)
                     walk_children(c)
-                    cells.append(" ".join(x for x in lines[mark:] if x).replace("\t", " "))
+                    cells.append([(s.replace("\t", " "), at) for s, at in _join([x for x in lines[mark:] if _text(x)], " ")])
                     del lines[mark:]
-            lines.append("\t".join(cells))
+            lines.append(_join(cells, "\t"))
         else:
             walk_children(e)
 
@@ -152,36 +209,29 @@ def _blocks(root: ElementTree.Element, para: str, row: str, cell: str, text: str
             walk(child)
 
     walk(root)
-    return "\n".join(lines)
+    return _join(lines, "\n")
 
 
-def _docx(data: bytes) -> Document:
-    with _open(data) as z:
-        names = z.namelist()
-        parts = [n for n in names if re.fullmatch(r"word/(?:header\d*|document|footnotes|endnotes|comments|footer\d*)\.xml", n)]
-        parts.sort(key=lambda n: (n != "word/document.xml", n))
-        if "word/document.xml" not in parts:
-            raise UnsupportedFile("워드 문서가 아닙니다")
-        text = "\n".join(_blocks(_xml(z, n), "p", "tr", "tc", "t", {"tab": "\t", "br": "\n", "cr": "\n"}) for n in parts)
-        return Document(text, _picture_warning(names))
+def docx_pieces(k: Package) -> list[Piece]:
+    parts = [n for n in k.names if re.fullmatch(r"word/(?:header\d*|document|footnotes|endnotes|comments|footer\d*)\.xml", n)]
+    parts.sort(key=lambda n: (n != "word/document.xml", n))
+    if "word/document.xml" not in parts:
+        raise UnsupportedFile("워드 문서가 아닙니다")
+    return _join([_blocks(n, k.xml(n), "p", "tr", "tc", "t", {"tab": "\t", "br": "\n", "cr": "\n"}) for n in parts], "\n")
 
 
-def _pptx(data: bytes) -> Document:
-    with _open(data) as z:
-        names = z.namelist()
-        parts = _numbered(names, r"ppt/slides/slide(\d+)\.xml") + _numbered(names, r"ppt/notesSlides/notesSlide(\d+)\.xml")
-        if not parts:
-            raise UnsupportedFile("파워포인트 문서가 아닙니다")
-        return Document("\n\n".join(_blocks(_xml(z, n), "p", "tr", "tc", "t", {"br": "\n"}) for n in parts), _picture_warning(names))
+def pptx_pieces(k: Package) -> list[Piece]:
+    parts = _numbered(k.names, r"ppt/slides/slide(\d+)\.xml") + _numbered(k.names, r"ppt/notesSlides/notesSlide(\d+)\.xml")
+    if not parts:
+        raise UnsupportedFile("파워포인트 문서가 아닙니다")
+    return _join([_blocks(n, k.xml(n), "p", "tr", "tc", "t", {"br": "\n"}) for n in parts], "\n\n")
 
 
-def _hwpx(data: bytes) -> Document:
-    with _open(data) as z:
-        names = z.namelist()
-        parts = _numbered(names, r"Contents/section(\d+)\.xml")
-        if not parts:
-            raise UnsupportedFile("한글(hwpx) 문서가 아닙니다")
-        return Document("\n".join(_blocks(_xml(z, n), "p", "tr", "tc", "t", {"tab": "\t", "lineBreak": "\n"}) for n in parts), _picture_warning(names))
+def hwpx_pieces(k: Package) -> list[Piece]:
+    parts = _numbered(k.names, r"Contents/section(\d+)\.xml")
+    if not parts:
+        raise UnsupportedFile("한글(hwpx) 문서가 아닙니다")
+    return _join([_blocks(n, k.xml(n), "p", "tr", "tc", "t", {"tab": "\t", "lineBreak": "\n"}) for n in parts], "\n")
 
 
 def _picture_warning(names: list[str]) -> list[str]:
@@ -193,47 +243,63 @@ def _picture_warning(names: list[str]) -> list[str]:
 _DATE_FORMATS = {14, 15, 16, 17, 22, 27, 28, 29, 30, 31, 36, 50, 51, 52, 53, 54, 57, 58}
 
 
-def _xlsx(data: bytes) -> Document:
-    with _open(data) as z:
-        names = set(z.namelist())
-        if "xl/workbook.xml" not in names:
-            raise UnsupportedFile("엑셀 문서가 아닙니다")
-        shared = []
-        if "xl/sharedStrings.xml" in names:
-            for si in _xml(z, "xl/sharedStrings.xml"):
-                # 한자·일본어 읽기(rPh)는 본문이 아니다.
-                shared.append("".join(t.text or "" for part in si if _tag(part) != "rPh" for t in part.iter() if _tag(t) == "t"))
-        dates = _date_styles(z) if "xl/styles.xml" in names else set()
-        book = _xml(z, "xl/workbook.xml")
-        base = datetime(1904, 1, 1) if any(_tag(e) == "workbookPr" and e.get("date1904") in ("1", "true") for e in book) else datetime(1899, 12, 30)
-        links = {e.get("Id"): e.get("Target", "") for e in _xml(z, "xl/_rels/workbook.xml.rels")}
-        out = []
-        for sheet in (e for e in book.iter() if _tag(e) == "sheet"):
-            rid = next((v for k, v in sheet.attrib.items() if k.endswith("}id")), "")
-            target = links.get(rid, "")
-            name = target.lstrip("/") if target.startswith("/") else "xl/" + target
-            if name not in names or "worksheets" not in name:
-                continue
-            out.append(f"[{sheet.get('name', '')}]")
-            for row in (e for e in _xml(z, name).iter() if _tag(e) == "row"):
-                cells: list[str] = []
-                for c in row:
-                    col = _column(c.get("r", "")) if c.get("r") else len(cells)
-                    if col > 16384:
-                        raise UnsupportedFile("엑셀 셀 위치가 잘못되었습니다")
-                    cells += [""] * (col - len(cells))
-                    cells.append(_cell(c, shared, dates, base).replace("\t", " ").replace("\n", " "))
-                if any(cells):
-                    out.append("\t".join(cells))
-            out.append("")
-        for n in sorted(names):
-            if re.fullmatch(r"xl/comments\d*\.xml|xl/threadedComments/.*\.xml", n):
-                out += ["".join(e.itertext()) for e in _xml(z, n).iter() if _tag(e) in ("comment", "threadedComment")]
-        return Document("\n".join(out), _picture_warning(list(names)))
+def sheet_parts(k: Package) -> list[tuple[ElementTree.Element, str]]:
+    """(통합 문서의 sheet 요소, 시트 파트 이름)"""
+    links = {e.get("Id"): e.get("Target", "") for e in k.xml("xl/_rels/workbook.xml.rels")}
+    out = []
+    for sheet in (e for e in k.xml("xl/workbook.xml").iter() if _tag(e) == "sheet"):
+        rid = next((v for a, v in sheet.attrib.items() if a.endswith("}id")), "")
+        target = links.get(rid, "")
+        name = target.lstrip("/") if target.startswith("/") else "xl/" + target
+        if name in k.names and "worksheets" in name:
+            out.append((sheet, name))
+    return out
 
 
-def _date_styles(z: zipfile.ZipFile) -> set[int]:
-    root = _xml(z, "xl/styles.xml")
+def xlsx_pieces(k: Package) -> list[Piece]:
+    names = set(k.names)
+    if "xl/workbook.xml" not in names:
+        raise UnsupportedFile("엑셀 문서가 아닙니다")
+    shared = []
+    if "xl/sharedStrings.xml" in names:
+        for si in k.xml("xl/sharedStrings.xml"):
+            # 한자·일본어 읽기(rPh)는 본문이 아니다.
+            shared.append("".join(t.text or "" for part in si if _tag(part) != "rPh" for t in part.iter() if _tag(t) == "t"))
+    dates = _date_styles(k.xml("xl/styles.xml")) if "xl/styles.xml" in names else set()
+    book = k.xml("xl/workbook.xml")
+    base = datetime(1904, 1, 1) if any(_tag(e) == "workbookPr" and e.get("date1904") in ("1", "true") for e in book) else datetime(1899, 12, 30)
+    out: list[list[Piece]] = []
+    for sheet, name in sheet_parts(k):
+        out.append([("[", None), (sheet.get("name", ""), ("xl/workbook.xml", sheet, "sheet")), ("]", None)])
+        for row in (e for e in k.xml(name).iter() if _tag(e) == "row"):
+            cells: list[Piece] = []
+            for c in row:
+                col = _column(c.get("r", "")) if c.get("r") else len(cells)
+                if col > 16384:
+                    raise UnsupportedFile("엑셀 셀 위치가 잘못되었습니다")
+                cells += [("", None)] * (col - len(cells))
+                cells.append((_cell(c, shared, dates, base).replace("\t", " ").replace("\n", " "), (name, c, "cell")))
+            if any(s for s, _ in cells):
+                out.append(_join([[c] for c in cells], "\t"))
+        out.append([])
+    for n in sorted(names):
+        if re.fullmatch(r"xl/(?:comments/)?comments?\d*\.xml|xl/threadedComments/.*\.xml", n):
+            out += [_slots(n, e) for e in k.xml(n).iter() if _tag(e) in ("comment", "threadedComment")]
+    return _join(out, "\n")
+
+
+PIECES = {".docx": docx_pieces, ".xlsx": xlsx_pieces, ".xlsm": xlsx_pieces, ".pptx": pptx_pieces, ".hwpx": hwpx_pieces}
+
+
+def _package(suffix: str):
+    def read(data: bytes) -> Document:
+        k = Package(data)
+        with k.zip:
+            return Document(_text(PIECES[suffix](k)), _picture_warning(k.names))
+    return read
+
+
+def _date_styles(root: ElementTree.Element) -> set[int]:
     custom = {int(e.get("numFmtId", 0)) for e in root.iter() if _tag(e) == "numFmt"
               and re.search(r"[yd]", re.sub(r'"[^"]*"|\[[^\]]*\]|\\.', "", e.get("formatCode", "")), re.I)}
     xfs = next((e for e in root if _tag(e) == "cellXfs"), [])
@@ -291,39 +357,99 @@ def _pdf(data: bytes) -> Document:
                 page = pdf[i]
                 body = page.get_textpage()
                 # 줄 끝에서 나뉜 낱말의 하이픈을 PDFium은 U+FFFE로 돌려준다.
-                pages.append("\n".join([body.get_text_range().replace("\r\n", "\n").replace("\ufffe", "-"), *_pdf_fields(pdfium.raw, page)]))
+                text = body.get_text_range().replace("\r\n", "\n").replace("\ufffe", "-")
+                pages.append("\n".join([text, *(line for line, _ in _pdf_notes(pdfium.raw, page))]))
                 body.close()
                 page.close()
         finally:
             pdf.close()
+    return Document("\n\n".join(pages), pdf_warnings(pages))
+
+
+def pdf_warnings(pages: list[str]) -> list[str]:
     warnings = []
     for note, bad in (("글자를 찾지 못한 쪽이 있습니다({}쪽). 스캔한 문서라면 먼저 글자 인식(OCR)이 필요합니다", [i for i, p in enumerate(pages, 1) if len(p.strip()) < 5]),
                       ("글자가 깨진 쪽이 있습니다({}쪽). 개인정보를 놓쳤을 수 있으니 직접 확인하세요", [i for i, p in enumerate(pages, 1) if _garbled(p)])):
         if bad:
             warnings.append(note.format(", ".join(map(str, bad[:10])) + (" 등" if len(bad) > 10 else "")))
-    return Document("\n\n".join(pages), warnings)
+    return warnings
 
 
-def _pdf_fields(raw, page) -> list[str]:
-    """입력 양식에 적힌 값. 본문 텍스트에는 나오지 않는다."""
+Box = tuple[float, float, float, float]  # 왼쪽, 아래, 오른쪽, 위
+
+
+def pdf_text(pdfium, pdf) -> tuple[list[str], list[list[Box | None]], list[list[str]]]:
+    """쪽마다 (글자, 글자별 위치, 링크 주소). 글자는 _pdf가 읽는 것과 같다."""
+    raw, pages, places, links = pdfium.raw, [], [], []
+    left, right, bottom, top = (ctypes.c_double() for _ in range(4))
+    rect = raw.FS_RECTF()
+    for n in range(len(pdf)):
+        page = pdf[n]
+        body = page.get_textpage()
+        chars: list[str] = []
+        boxes: list[Box | None] = []
+        for i in range(body.count_chars()):
+            code = raw.FPDFText_GetUnicode(body, i)
+            if code in (0, 13):
+                continue
+            if raw.FPDFText_GetLooseCharBox(body, i, rect) and rect.right > rect.left and rect.top > rect.bottom:
+                box = (rect.left, rect.bottom, rect.right, rect.top)
+            elif raw.FPDFText_GetCharBox(body, i, left, right, bottom, top):
+                box = (left.value, bottom.value, right.value, top.value)
+            else:
+                box = None
+            for c in "-" if code == 0xFFFE else chr(code) if code < 0x110000 else "\ufffd":
+                chars.append(c)
+                boxes.append(box)
+        for line, at in _pdf_notes(raw, page):
+            chars += "\n" + line
+            boxes += [None] + [at] * len(line)
+        pages.append("".join(chars))
+        places.append(boxes)
+        links.append([v["URI"] for _, v, _ in _pdf_annotations(raw, page) if v["URI"]])
+        body.close()
+        page.close()
+    return pages, places, links
+
+
+def _pdf_annotations(raw, page) -> list[tuple[int, dict[str, str], Box]]:
+    """(종류, 값, 위치)"""
     out = []
     for i in range(raw.FPDFPage_GetAnnotCount(page)):
         annot = raw.FPDFPage_GetAnnot(page, i)
         if not annot:
             continue
         try:
-            if raw.FPDFAnnot_GetSubtype(annot) != raw.FPDF_ANNOT_WIDGET:
-                continue
-            values = []
-            for key in (b"T", b"V"):
-                size = raw.FPDFAnnot_GetStringValue(annot, key, None, 0)
+            values = {}
+            for key in ("T", "V", "Contents"):
+                size = raw.FPDFAnnot_GetStringValue(annot, key.encode(), None, 0)
                 buffer = ctypes.create_string_buffer(size)
-                raw.FPDFAnnot_GetStringValue(annot, key, ctypes.cast(buffer, ctypes.POINTER(raw.FPDF_WCHAR)), size)
-                values.append(buffer.raw[:size].decode("utf-16-le", "replace").rstrip("\0"))
-            if values[1]:
-                out.append(f"{values[0]}: {values[1]}")
+                raw.FPDFAnnot_GetStringValue(annot, key.encode(), ctypes.cast(buffer, ctypes.POINTER(raw.FPDF_WCHAR)), size)
+                values[key] = buffer.raw[:size].decode("utf-16-le", "replace").rstrip("\0")
+            values["URI"] = ""
+            link = raw.FPDFAnnot_GetLink(annot)
+            action = raw.FPDFLink_GetAction(link) if link else None
+            if action:
+                size = raw.FPDFAction_GetURIPath(page.pdf, action, None, 0)
+                buffer = ctypes.create_string_buffer(size)
+                raw.FPDFAction_GetURIPath(page.pdf, action, buffer, size)
+                values["URI"] = buffer.raw[:size].rstrip(b"\0").decode("utf-8", "replace")
+            rect = raw.FS_RECTF()
+            raw.FPDFAnnot_GetRect(annot, rect)
+            out.append((raw.FPDFAnnot_GetSubtype(annot), values, (min(rect.left, rect.right), min(rect.bottom, rect.top), max(rect.left, rect.right), max(rect.bottom, rect.top))))
         finally:
             raw.FPDFPage_CloseAnnot(annot)
+    return out
+
+
+def _pdf_notes(raw, page) -> list[tuple[str, Box]]:
+    """입력 양식에 적힌 값과 메모. 본문 텍스트에는 나오지 않는다."""
+    out = []
+    for kind, v, at in _pdf_annotations(raw, page):
+        if kind == raw.FPDF_ANNOT_WIDGET and v["V"]:
+            out.append((f"{v['T']}: {v['V']}", at))
+        elif kind not in (raw.FPDF_ANNOT_WIDGET, raw.FPDF_ANNOT_POPUP) and v["Contents"].strip():
+            out.append((v["Contents"].replace("\r\n", "\n").replace("\r", "\n"), at))
     return out
 
 
@@ -428,39 +554,66 @@ def _hwp_text(body: bytes) -> str:
 class _HTMLText(HTMLParser):
     _BLOCK = {"p", "div", "br", "tr", "li", "h1", "h2", "h3", "h4", "h5", "h6", "table", "section", "article", "option", "title"}
 
-    def __init__(self):
-        super().__init__(convert_charrefs=True)
-        self.out: list[str] = []
+    def __init__(self, source: str):
+        super().__init__(convert_charrefs=False)
+        self.lines = [0] + [m.end() for m in re.finditer("\n", source)]
+        self.out: list[Piece] = []
         self.skip = 0
+
+    def _at(self) -> int:
+        line, column = self.getpos()
+        return self.lines[line - 1] + column
+
+    def _ends(self, tail) -> bool:
+        return not self.out or self.out[-1][0].endswith(tail)
 
     def handle_starttag(self, tag, attrs):
         if tag in ("script", "style"):
             self.skip += 1
         elif tag in self._BLOCK:
-            self.out.append("\n")
-        elif tag in ("td", "th") and self.out and not self.out[-1].endswith("\n"):
-            self.out.append("\t")
-        for k, v in attrs:
-            if k == "value" and v and tag == "input":
-                self.out.append(v)
+            self.out.append(("\n", None))
+        elif tag in ("td", "th") and not self._ends("\n"):
+            self.out.append(("\t", None))
+        if tag == "input" and (value := dict(attrs).get("value")):
+            m = re.search(r"""\svalue\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)""", self.get_starttag_text() or "", re.I)
+            self.out.append((value, (self._at() + m.start(1), self._at() + m.end(1)) if m else None))
 
     def handle_endtag(self, tag):
         if tag in ("script", "style"):
             self.skip = max(0, self.skip - 1)
 
     def handle_data(self, data):
+        self._add(data, len(data))
+
+    def handle_entityref(self, name):
+        self._reference(f"&{name}")
+
+    def handle_charref(self, name):
+        self._reference(f"&#{name}")
+
+    def _reference(self, raw):
+        end = self.rawdata[self._at():self._at() + len(raw) + 1].endswith(";")
+        self._add(unescape(raw + ";"), len(raw) + end)
+
+    def _add(self, data, size):
         if self.skip:
             return
         data = re.sub(r"\s+", " ", data)
-        if data.strip() or self.out and not self.out[-1].endswith(("\n", "\t", " ")):
-            self.out.append(data)
+        if data.startswith(" ") and self.out and self._ends(" "):
+            data = data[1:]
+        if data.strip() or data and not self._ends(("\n", "\t", " ")):
+            self.out.append((data, (self._at(), self._at() + size)))
+
+
+def html_pieces(source: str) -> list[Piece]:
+    parser = _HTMLText(source)
+    parser.feed(source)
+    parser.close()
+    return parser.out
 
 
 def _html_text(source: str) -> str:
-    parser = _HTMLText()
-    parser.feed(source)
-    parser.close()
-    return "".join(parser.out)
+    return _text(html_pieces(source))
 
 
 def _html(data: bytes) -> Document:
@@ -492,5 +645,5 @@ def _eml(data: bytes, depth: int = 0) -> Document:
     return Document("\n".join(out), warnings)
 
 
-_READERS = {".docx": _docx, ".xlsx": _xlsx, ".xlsm": _xlsx, ".pptx": _pptx, ".hwpx": _hwpx, ".hwp": _hwp, ".pdf": _pdf,
+_READERS = {**{s: _package(s) for s in PIECES}, ".hwp": _hwp, ".pdf": _pdf,
             ".html": _html, ".htm": _html, ".eml": _eml}

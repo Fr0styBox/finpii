@@ -21,17 +21,18 @@ def make_zip(files):
     return b.getvalue()
 
 
-def make_pdf(*pages):
+def make_pdf(*pages, catalog="", resources="", extra=()):
     """글꼴을 넣지 않은 최소한의 PDF. None은 글자가 없는 쪽이다."""
-    objects = ["<</Type/Catalog/Pages 2 0 R>>", ""]
+    objects = [f"<</Type/Catalog/Pages 2 0 R{catalog}>>", ""]
     kids = []
     for text in pages:
         n = len(objects) + 1
         kids.append(f"{n} 0 R")
         stream = f"BT /F1 12 Tf 50 700 Td ({text}) Tj ET" if text else ""
-        objects += [f"<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Contents {n + 1} 0 R/Resources<</Font<</F1<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>>>>>>>",
+        objects += [f"<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Contents {n + 1} 0 R/Resources<<{resources}/Font<</F1<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>>>>>>>",
                     f"<</Length {len(stream)}>>stream\n{stream}\nendstream"]
     objects[1] = f"<</Type/Pages/Kids[{' '.join(kids)}]/Count {len(kids)}>>"
+    objects += extra
     out, offsets = "%PDF-1.4\n", []
     for i, o in enumerate(objects, 1):
         offsets.append(len(out))
