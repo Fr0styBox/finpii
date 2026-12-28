@@ -49,6 +49,6 @@ def test_not_personal(country, text):
 @pytest.mark.parametrize("country", ["us", "uk", "sg"])
 @pytest.mark.parametrize("seed", ["O'O'", "I, I, ", "Aaa Bbb ", "0 1 2-3.", "account number ", "Jalan Aaa 1 "])
 def test_long_strange_input_is_fast(country, seed):
-    began = time.perf_counter()
+    began = time.process_time()
     Scanner(country, thorough=True).scan((seed * 40_000)[:40_000])
-    assert time.perf_counter() - began < 5
+    assert time.process_time() - began < 5

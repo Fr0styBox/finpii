@@ -75,9 +75,9 @@ HOSTILE = ["", "\n", "1" * 50_000, "1-" * 25_000, "1 " * 25_000, "1억 " * 15_00
 @pytest.mark.parametrize("country", ["kr", "sg", "uk", "us"])
 @pytest.mark.parametrize("text", HOSTILE, ids=lambda t: repr(t[:12]))
 def test_hostile_input_finishes_quickly(text, country):
-    began = time.perf_counter()
+    began = time.process_time()
     scan(text, country=country)
-    assert time.perf_counter() - began < 5
+    assert time.process_time() - began < 5
 
 
 @pytest.mark.parametrize("country", ["kr", "sg", "uk", "us"])
@@ -92,9 +92,9 @@ def test_every_policy_covers_its_rules_and_explains_levels(country):
 def test_time_grows_linearly_with_many_items():
     def took(n):
         text = "성명: 김민수, 연락처 010-1234-5678, 대출 잔액 1억원, 카드 4111-1111-1111-1111\n" * n
-        began = time.perf_counter()
+        began = time.process_time()
         assert len(scan(text).entities) == 4 * n
-        return time.perf_counter() - began
+        return time.process_time() - began
     took(100)
     assert took(8000) < took(1000) * 24  # 선형이면 약 8배, 제곱이면 약 64배
 

@@ -1,0 +1,7 @@
+finpii
+
+This product includes data derived from mecab-ko-dic 2.1.1-20180720
+(https://bitbucket.org/eunjeon/mecab-ko-dic), by Yongwoon Lee and Yungho Yu,
+licensed under the Apache License, Version 2.0.
+src/finpii/korean.dat is a modified form: word lists, counts of two-syllable
+given names, surname shares and place names only. tools/make_korean.py builds it.

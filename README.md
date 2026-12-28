@@ -25,15 +25,15 @@ It covers South Korea, Singapore, the United Kingdom and the United States.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/datakim/finpii/main/docs/benchmark-en-dark.svg">
-  <img alt="Personal data fully masked by country. South Korea: finpii thorough 96.3, default 88.7, ko-pii 75.7. United States: 96.9, 94.3, Presidio 83.2. United Kingdom: 93.7, 78.0, DataFog 65.8. Singapore: 93.5, 77.2, Presidio 71.1." src="https://raw.githubusercontent.com/datakim/finpii/main/docs/benchmark-en-light.svg">
+  <img alt="Personal data fully masked by country. South Korea: finpii thorough 94.3, default 88.0, ko-pii 75.7. United States: 96.9, 94.3, Presidio 83.2. United Kingdom: 93.7, 78.0, DataFog 65.8. Singapore: 93.5, 77.2, Presidio 71.1." src="https://raw.githubusercontent.com/datakim/finpii/main/docs/benchmark-en-light.svg">
 </picture>
 
 We compared finpii with other open-source tools on documents that were not used to write its rules. "Fully masked" means no character of the item is left visible.
 
 | Fully masked / precision | South Korea | United States | United Kingdom | Singapore |
 |---|---|---|---|---|
-| **finpii thorough** | **96.3%** / 57% | **96.9%** / 77% | **93.7%** / 94% | **93.5%** / 94% |
-| **finpii default** | **88.7%** / 98% | **94.3%** / 97% | **78.0%** / 99% | **77.2%** / 99% |
+| **finpii thorough** | **94.3%** / 99% | **96.9%** / 77% | **93.7%** / 94% | **93.5%** / 94% |
+| **finpii default** | **88.0%** / 99% | **94.3%** / 97% | **78.0%** / 99% | **77.2%** / 99% |
 | [Presidio](https://pypi.org/project/presidio-analyzer/) 2.2.366 | – | 83.2% / 96% | 64.4% / 97% | 71.1% / 98% |
 | [DataFog](https://pypi.org/project/datafog/) 4.12.0 (spaCy) | – | 81.4% / 96% | 65.8% / 97% | 54.8% / 96% |
 | [redacta](https://pypi.org/project/redacta/) 1.4.0 | – | 46.7% / 97% | 37.6% / 99% | 25.7% / 99% |
@@ -42,7 +42,7 @@ We compared finpii with other open-source tools on documents that were not used 
 | [ko-pii](https://pypi.org/project/ko-pii/) 1.32.0 | 75.7% / 72% | – | – | – |
 | [maskingtape](https://pypi.org/project/maskingtape/) 0.4.1 | 57.5% / 99% | – | – | – |
 
-- **Default** gives few false alarms. **Thorough** misses less but flags more ordinary text, so use it when a miss is costly.
+- **Default** gives few false alarms. **Thorough** misses less but can flag more ordinary text, mainly in English documents and casual chat. Use it when a miss is costly.
 - redacta, piigex and scrubadub mostly target numbers and emails, and their default settings find few or no names. piigex has no Singapore rules.
 
 **Against an AI model.** We also ran [OpenAI Privacy Filter](https://huggingface.co/openai/privacy-filter) (1.5B parameters) on the first 1,000 documents of each set.
@@ -100,6 +100,7 @@ These documents contain many bare codes from bank messages, and many real names 
 
 - All of this data is synthetic. **Test on your own documents before you rely on it.** The UK and Singapore sets contain odd values, such as phone numbers in random formats.
 - By default, finpii leaves many unlabelled card and passport numbers unmarked in UK and Singapore text. Use thorough mode there.
+- In short Korean chat (KDPII, 4,891 sentences) finpii finds only 41% of names by default and 48% in thorough mode, where most of the names it flags are false alarms.
 - For Korean, ko-pii is better than our default mode on dates of birth (80.0% against 39.8%) and on addresses in short chat (29% against 15% on KDPII).
 - Credit, health, e-commerce and crypto items have only been checked with hand-written tests, because no suitable public data exists.
 
@@ -138,10 +139,24 @@ finpii statement.pdf --country uk --redact
 
 ## How it works
 
+A pattern search alone flags ordinary words, and an AI model is slow and cannot say why. finpii collects evidence in steps and shows it to you.
+
 1. **Shape:** match the format of numbers and words.
 2. **Check:** verify check digits and dates (cards, IBAN, routing numbers, wallet addresses).
 3. **Context:** read nearby labels, table column titles and whether a person is named close by. "Score 742" next to a name is confirmed; "scores above 700" is treated as a general condition.
-4. **Level:** apply the country policy, which is a separate JSON file, so a change in the law does not touch the rules.
+4. **Name or ordinary word?** Names have no format to check, so finpii compares word lists. In Korean it asks two questions: can a dictionary explain this word, and how common is it as a name? `내용은` ("the contents") is dropped. `이정은` could also be read as an ordinary word, but it is a common name, so it stays.
+5. **Confirmed or suspected:** strong evidence confirms an item. Weak evidence leaves it as `suspected`, with the reason.
+6. **Level:** apply the country policy, which is a separate JSON file, so a change in the law does not touch the rules.
+
+| | Pattern search only | AI model | finpii |
+|---|---|---|---|
+| Names without a label | Mostly missed, or many false alarms | Found | Found when the name is common enough or thorough mode is on |
+| Facts such as "score 742" | Hard to tell from other numbers | Depends on training | Checked against labels and a nearby person |
+| Why was this flagged? | The pattern | Usually a score | A reason, a level and its source |
+| Same input, same result | Yes | Depends on the model and setup | Yes |
+| Needs | Nothing | A large model, often a GPU | Nothing: the word lists are in the package (under 1 MB) |
+
+Step 4 for Korean is new in version 0.4. On the same 28,142 test documents, precision in thorough mode rose from 57% to 99%, while the share fully masked fell from 96.3% to 94.3%.
 
 An optional LLM mode can judge the suspected items. It connects to local models unless you pass `allow_external=True`, and has been tested only against a fake server.
 
@@ -157,4 +172,4 @@ Everyone is welcome, with or without code. The most useful thing you can send is
 
 ## License
 
-[Apache License 2.0](https://github.com/datakim/finpii/blob/main/LICENSE)
+[Apache License 2.0](https://github.com/datakim/finpii/blob/main/LICENSE). The Korean word lists come from [mecab-ko-dic](https://bitbucket.org/eunjeon/mecab-ko-dic) (Apache 2.0); see [NOTICE](https://github.com/datakim/finpii/blob/main/NOTICE).

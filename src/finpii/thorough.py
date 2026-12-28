@@ -11,6 +11,7 @@ from datetime import date
 from .common import valid_date
 from .english import MONTHS, NAME, TITLE_WORDS, _CAPS_NAME, _FIRST, _NOT_NAME, _PLACE, _SURNAME_FIRST, _WORD
 from .names import NameRule
+from .korean import everyday, known_place, name_score, ordinary, strictly_ordinary
 from .kr import _GIVEN, _JOSA, _LABEL_WORD, _NOT_NAMES, _TITLE
 from .rules import Check, Context, Rule
 
@@ -46,24 +47,36 @@ def _numbers(reason: str) -> tuple[Rule, ...]:
 
 # ── 한국어 ──────────────────────────────────────────────
 
-_VERB_END = re.compile(r"(?:하|되|시|드|주|받|있|없|않|했|됐|였|었|겠|합|됩|십|립|습|니다|세요|어서|아서|려고|면서|지만|는데|니까|도록|거나|든지|한다|된다)")
+def _ko_word(m: re.Match, c: Context) -> str:
+    return m.group("v") + re.match(r"[가-힣]{0,12}", c.after(12)).group()
 
 
 def _ko_name(m: re.Match, c: Context):
     name = m.group("v")
-    if name in _NOT_NAMES or name[:2] in _NOT_NAMES or name[1:] in _NOT_NAMES or _LABEL_WORD.match(name) or _VERB_END.search(name[1:]):
+    if name in _NOT_NAMES or _LABEL_WORD.match(name) or everyday(name, _ko_word(m, c)) or name_score(name) < 3000 and ordinary(name):
         return None
     if not all(ch in _GIVEN for ch in name[-2:]):
         return None
     return False, "이름일 수도 있는 낱말"
 
 
+def _ko_place(m: re.Match, c: Context):
+    place, after = m.group("v"), c.after(6)
+    if known_place(place) and not strictly_ordinary(place):
+        return False, "사전에 있는 지명"
+    if re.search(r"[시다하되으라려도니주보지자]면$", place) or strictly_ordinary(place):
+        return None
+    if not re.match(r"(?:을|를)?\s?(?:소재|거주|인근|부근|근처|관할|일대)", after) and ordinary(place):
+        return None
+    return False, "지명일 수도 있는 낱말"
+
+
 _KO_TAIL = r"(?=(?:은|는|이|가|을|를|의|에|에서|으로|로|인데|이며|이고|입니다|이신|까지|부터)?(?:[\s,.():]|$))"
 
 KOREAN: tuple[Rule, ...] = (
     Rule("PERSON", re.compile(rf"(?<![가-힣])(?P<v>[가-힣]{{3,4}}?)(?=(?:\s?{_TITLE})?{_JOSA}?(?![가-힣]))"), _ko_name, 4),
-    Rule("ADDRESS", re.compile(rf"(?<![가-힣])(?P<v>[가-힣]{{2,10}}\d{{0,4}}(?:길|읍|면|아파트|빌라|연립|맨션|오피스텔)){_KO_TAIL}"), _maybe("지명일 수도 있는 낱말"), 6),
-    Rule("ADDRESS", re.compile(r"(?<![가-힣])(?P<v>[가-힣]{2,10}(?:\d{0,4}(?:대로|로)|동|리))(?=(?:이|가|로|에|은|는|의|이며|이고|입니다)?\s?(?:인근|부근|근처|일대|소재|지점|주변|관할|내|거주|방문|배송)|(?:로|에)\s)"), _maybe("지명일 수도 있는 낱말"), 6),
+    Rule("ADDRESS", re.compile(rf"(?<![가-힣])(?P<v>[가-힣]{{2,10}}\d{{0,4}}(?:길|읍|면|아파트|빌라|연립|맨션|오피스텔)){_KO_TAIL}"), _ko_place, 6),
+    Rule("ADDRESS", re.compile(r"(?<![가-힣])(?P<v>[가-힣]{2,10}(?:\d{0,4}(?:대로|로)|동|리))(?=(?:이|가|로|에|은|는|의|이며|이고|입니다)?\s?(?:인근|부근|근처|일대|소재|지점|주변|관할|내|거주|방문|배송)|(?:로|에)\s)"), _ko_place, 6),
     Rule("BIRTH_DATE", re.compile(r"(?<![\d.-])(?P<y>\d{4}|\d{2})(?:년\s?|[-./]\s?)(?P<m>\d{1,2})(?:월\s?|[-./]\s?)(?P<d>\d{1,2})일?(?![\d-])"), _old_date("생일일 수도 있는 오래된 날짜"), 6),
     *_numbers(_ID_KO),
 )

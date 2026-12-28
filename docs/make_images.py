@@ -10,7 +10,7 @@ LEVEL = {1: ("#dc3c3d", "#ffffff"), 2: ("#fbb315", "#0b0b0b"), 3: ("#257de0", "#
 
 # 나라: (제목, [(도구, 완전히 가린 비율, finpii인지)])
 SCORES = [
-    (("South Korea", "한국"), "28,142", [("thorough", 96.3), ("default", 88.7), ("ko-pii", 75.7), ("maskingtape", 57.5)]),
+    (("South Korea", "한국"), "28,142", [("thorough", 94.3), ("default", 88.0), ("ko-pii", 75.7), ("maskingtape", 57.5)]),
     (("United States", "미국"), "10,000", [("thorough", 96.9), ("default", 94.3), ("Presidio", 83.2), ("DataFog", 81.4)]),
     (("United Kingdom", "영국"), "10,000", [("thorough", 93.7), ("default", 78.0), ("DataFog", 65.8), ("Presidio", 64.4)]),
     (("Singapore", "싱가포르"), "10,000", [("thorough", 93.5), ("default", 77.2), ("Presidio + SG", 71.1), ("DataFog", 54.8)]),

@@ -4,6 +4,7 @@ from __future__ import annotations
 import re
 from .common import NUM_L as _NUM_L, NUM_R as _NUM_R
 from .common import always as _always, birth_check, common_rules, crypto_facts, digits as _digits, facts, luhn, valid_date as _valid_date
+from .korean import everyday, name_score, noun_like, ordinary, strictly_ordinary
 from .rules import Check, Context, Rule
 
 
@@ -153,6 +154,16 @@ _LABEL_WORD = re.compile(rf"(?:{_PERSON_LABEL}|.*(?:일자|일시|날짜|시간|
 _INSTITUTION_IN = re.compile(r"(?:신청|임차|임대|상속|대리|보증|매도|매수|의뢰|수취|명의|발신|수신|고용|청구|송금|수하|위임|수임|채무|채권|외국|한국|장애|관리|고소|법|본|개|지|증)인$")
 
 
+def _word(m: re.Match, c: Context) -> str:
+    """후보가 들어 있는, 띄어쓰기로 나뉜 한글 마디."""
+    return m.group("v") + re.match(r"[가-힣]{0,12}", c.after(12)).group()
+
+
+def _sure(name: str) -> bool:
+    """표지가 있어도 일상어로 풀이되는 드문 이름은 확정하지 않고 의심으로 남긴다."""
+    return not noun_like(name)
+
+
 def _any_after_name_label(m: re.Match, c: Context):
     """'성명: ○○○'처럼 이름 칸에 적힌 값. 드문 성씨와 외국인 이름도 받는다."""
     name = m.group("v")
@@ -165,7 +176,7 @@ def _any_after_name_label(m: re.Match, c: Context):
 
 def _rare_after_label(m: re.Match, c: Context):
     name = m.group("v")
-    if name in _NOT_NAMES or name[:2] in _NOT_NAMES or _LABEL_WORD.match(name) or not all(ch in _GIVEN for ch in name[1:3]):
+    if name in _NOT_NAMES or name[:2] in _NOT_NAMES or _LABEL_WORD.match(name) or not all(ch in _GIVEN for ch in name[1:3]) or everyday(name, _word(m, c), cue=True):
         return None
     return False, "사람을 가리키는 말 뒤의 드문 성씨"
 
@@ -185,8 +196,8 @@ def _person_label(m: re.Match, c: Context):
         return None
     if ":" in m.group("sep") or "|" in m.group("sep"):
         return True, "이름 항목의 값"
-    if _looks_like_name(name):
-        return True, "사람을 가리키는 말 뒤의 이름"
+    if _looks_like_name(name) and not everyday(name, _word(m, c), cue=True):
+        return _sure(name), "사람을 가리키는 말 뒤의 이름"
     return None
 
 
@@ -196,13 +207,15 @@ def _person_title(m: re.Match, c: Context):
         return None
     if len(name) == 2 and not _looks_like_name(name) or len(name) == 3 and name[2] in "대팀과":
         return None
-    return True, "호칭이나 직함이 붙은 이름"
+    if everyday(name, name, cue=True):
+        return None
+    return _sure(name), "호칭이나 직함이 붙은 이름"
 
 
 def _person_any(m: re.Match, c: Context):
     # 목록에 없는 성씨나 외국인 이름. 확정하지 않는다.
     name = m.group("v")
-    if name[:2] in _NOT_NAMES or name in _NOT_NAMES or _INSTITUTION_IN.search(name) or re.search(rf"(?:{_TITLE}|자|사|원|장|머|버|주)$", name):
+    if name[:2] in _NOT_NAMES or name in _NOT_NAMES or _INSTITUTION_IN.search(name) or re.search(rf"(?:{_TITLE}|자|사|원|장|머|버|주)$", name) or everyday(name, name, cue=True):
         return None
     return False, "호칭이 붙었지만 드문 성씨"
 
@@ -212,19 +225,21 @@ def _person_intro(m: re.Match, c: Context):
 
 
 def _person_adjacent(m: re.Match, c: Context):
-    return (True, "연락처나 식별번호와 붙어 있는 이름") if _looks_like_name(m.group("v")) else None
+    name = m.group("v")
+    if not _looks_like_name(name) or everyday(name, name, cue=True):
+        return None
+    return _sure(name), "연락처나 식별번호와 붙어 있는 이름"
 
 
 def _person_bare(m: re.Match, c: Context):
+    """앞뒤에 아무 표지가 없는 이름. 흔한 성씨와 흔한 이름의 조합이고 일상어로 풀이되지 않아야 한다."""
     name = m.group("v")
-    # '소식이', '공부하고'처럼 낱말에 조사나 어미가 붙은 꼴을 거른다. 표지가 없는 이름만 해당한다.
-    if name[0] == "하" or name[2] in "는가을를의에도로만고요면며라게이":
+    if name[0] not in _COMMON or not _looks_like_name(name) or name in _NOT_NAMES:
         return None
-    if name[2] in "은나지서해하한자인부길시신" and name[0] not in "김이박최정강조윤장임":
+    score = name_score(name)
+    if score < 5 or score < 400 and ordinary(_word(m, c)) or score < 3000 and ordinary(name):
         return None
-    if name[0] in _COMMON and _looks_like_name(name) and name[:2] not in _NOT_NAMES and name[1:] not in _NOT_NAMES:
-        return False, "이름과 비슷한 낱말"
-    return None
+    return False, "이름과 비슷한 낱말"
 
 
 # ── 신용·건강 정보 ──────────────────────────────────────
@@ -280,7 +295,7 @@ RULES: tuple[Rule, ...] = (
     Rule("ADDRESS", re.compile(r"(?<![가-힣])[가-힣]{1,8}(?:대로|로)(?:\s?\d{1,4}번?길)?\s\d{1,4}(?:-\d{1,3})?(?!\d|[,.-]\d|\s?(?:원|만|억|천|회|건|명|개|일|월|년|시|분|점|등급|%|차|번|호선|조|항))"),
          _road, 15),
     Rule("ADDRESS", re.compile(rf"(?:주소지?|거주지|배송지|소재지|출장지|방문지|자택|본적)(?:는|은|가|인)?\s?[:]?\s{{1,2}}(?P<v>[가-힣]{{1,12}}\d{{0,4}}(?:대로|로|길|동|리|읍|면|아파트|빌라|연립|맨션|마을))(?=(?:은|는|이|가|을|를|의|에|으로|로|인데|이며|입니다|이신|이고)?(?:[\s,.)]|$))"),
-         lambda m, c: (False, "주소 항목 뒤의 지명"), 14),
+         lambda m, c: None if strictly_ordinary(m.group("v")) else (False, "주소 항목 뒤의 지명"), 14),
     Rule("SECRET", re.compile(
         r"(?:비밀번호|패스워드|password|passwd|\bPIN\b|인증번호|OTP|보안카드\s?번호)(?:\s?번호)?\s?(?:[:=]|은|는)\s?(?P<v>(?=[!-~]*\d)[!-~]{4,40})", re.I),
          _always("비밀번호·인증번호 항목의 값"), 92),
