@@ -18,14 +18,25 @@ from pathlib import Path
 POLICIES = Path(__file__).parent.parent / "src/finpii/policies"
 
 
+_DOWN: dict[str, Exception] = {}  # 접속되지 않은 사이트. 같은 사이트의 다른 출처에서 또 기다리지 않는다.
+
+
 def fetch(url: str) -> str:
+    host = urllib.parse.urlsplit(url).netloc
+    if host in _DOWN:
+        raise _DOWN[host]
     request = urllib.request.Request(urllib.parse.quote(url, safe=":/?&=%"), headers={"User-Agent": "Mozilla/5.0 (compatible; source-check)"})
     for wait in (5, 20, 0):
         try:
-            with urllib.request.urlopen(request, timeout=60) as r:
+            with urllib.request.urlopen(request, timeout=30) as r:
                 return r.read().decode("utf-8", "replace")
-        except (urllib.error.URLError, OSError):
+        except urllib.error.HTTPError:
             if not wait:
+                raise
+            time.sleep(wait)
+        except (urllib.error.URLError, OSError) as e:
+            if not wait:
+                _DOWN[host] = e
                 raise
             time.sleep(wait)
 
@@ -52,4 +63,6 @@ for path in sorted(POLICIES.glob("*.json")):
             changed.append(f"{name}\n  {s['url']}")
 if changed:
     print("\n다시 읽어야 할 출처:\n" + "\n".join(changed))
+if failed:
+    print(f"\n확인하지 못한 출처 {len(failed)}건. 법이 바뀌었다는 뜻은 아닙니다. 나중에 다시 돌려 보세요.")
 sys.exit(1 if changed or failed else 0)
