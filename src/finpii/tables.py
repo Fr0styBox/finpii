@@ -8,6 +8,7 @@ from __future__ import annotations
 import re
 from typing import Callable, Iterator
 
+from .common import IDENTITY
 from .rules import Match
 
 _HANGUL_NAME = re.compile(r"[가-힣]{2,5}|[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'’.-]+(?: [A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'’.-]*){0,4}")
@@ -63,7 +64,21 @@ _COLUMNS: tuple[tuple[re.Pattern, str, Callable[[str], bool]], ...] = tuple((re.
     (r"연체(?:금|액|금액|일수|횟수)?|(?:days )?(?:overdue|past due)|arrears", "DELINQUENCY", _MONEY),
     (r"병명|진단명|질병|상병명|diagnosis|medical condition", "HEALTH", lambda v: 2 <= len(v) <= 60),
     (r"직장(?:명)?|회사(?:명)?|근무처|employer|occupation", "JOB", lambda v: 2 <= len(v) <= 60),
+    (r"장애(?: ?(?:등급|정도|유형|여부))", "HEALTH", _shape(r"\d급|[가-힣 ()]{1,20}|[YN]")),
+    (r"성별", "GENDER", _shape(r"남|여|남자|여자|남성|여성|[MF]|(?:fe)?male|Male|Female")),
+    (r"(?:최종 ?)?학력|출신 ?(?:학교|대학교?|고교)|학위|전공", "EDUCATION", _shape(r"[가-힣A-Za-z][가-힣A-Za-z ().·]{1,39}")),
+    (r"(?:결혼|혼인)(?: ?(?:여부|상태|관계))?|배우자 ?(?:여부|유무)", "FAMILY", _shape(r"기혼|미혼|이혼|사별|별거|재혼|사실혼|유|무|있음|없음|[YN]")),
+    (r"(?:부양 ?|동거 ?)?가족 ?(?:수|관계|사항|구성)|자녀 ?수", "FAMILY", _shape(r"\d{1,2} ?(?:명|인)?|[가-힣\d ,·]{1,30}")),
+    (r"(?:키|신장)(?: ?\(?cm\)?)?", "BODY", _shape(r"(?:1\d\d|2[01]\d|[5-9]\d)(?:\.\d)?(?: ?cm)?")),
+    (r"(?:몸무게|체중)(?: ?\(?kg\)?)?", "BODY", _shape(r"(?:1\d\d|[1-9]\d)(?:\.\d)?(?: ?kg)?")),
+    (r"취미|특기", "HOBBY", _shape(r"[가-힣A-Za-z][가-힣A-Za-z ,/·]{1,39}")),
+    (r"종교|지지 ?정당|정치 ?성향|인종|민족|성적 ?(?:지향|취향)", "SENSITIVE", _shape(r"[가-힣A-Za-z][가-힣A-Za-z ]{0,19}")),
+    (r"(?:현재|실시간|최종|최근|접속) ?위치|위치 ?정보|위도|경도|위경도|gps(?: ?(?:좌표|위치))?", "LOCATION", lambda v: bool(re.search(r"\d{1,3}\.\d{2,}|[가-힣]{2}", v)) and len(v) <= 60),
+    (r"쿠키(?: ?(?:값|id))?|cookies?|session ?id|세션 ?id", "WEB_TRACE", _shape(r"(?=\S{0,80}\d)\S{8,400}")),
+    (r"방문 ?(?:기록|이력|페이지|url)|접속 ?(?:페이지|url)|referr?er", "WEB_TRACE", _shape(r"(?:https?://|/)\S{1,400}")),
 ))
+# 사람에 관한 표일 때만 개인정보가 되는 열. 지점 목록의 위도·경도 같은 것을 확정하지 않는다.
+_ABOUT_PERSON = {"GENDER", "EDUCATION", "FAMILY", "BODY", "HOBBY", "SENSITIVE", "LOCATION", "WEB_TRACE"}
 _MAX_COLUMNS = 200
 
 
@@ -114,7 +129,7 @@ def _pairs(text: str, cells: list[tuple[int, int]], head: dict) -> list[tuple[in
 def _header(text: str, cells: list[tuple[int, int]]) -> dict[int, tuple[str, Callable[[str], bool], str]]:
     found = {}
     for i, (a, b) in enumerate(cells):
-        if not 1 < b - a <= 40:
+        if not 0 < b - a <= 40:
             continue
         title = re.sub(r"[\s_\\]+", " ", text[a:b].strip("*# ")).strip().rstrip(".")
         for pattern, kind, shape in _COLUMNS:
@@ -124,9 +139,13 @@ def _header(text: str, cells: list[tuple[int, int]]) -> dict[int, tuple[str, Cal
     return found
 
 
+def _sure(kind: str, titles: dict) -> bool:
+    return kind not in _ABOUT_PERSON or any(v[0] in IDENTITY for v in titles.values())
+
+
 def find_tables(text: str, allowed: set[str], ko: bool) -> Iterator[Match]:
     columns: dict = {}
-    sep, width = "", 0
+    sep, width, heads = "", 0, {}
     pos = 0
     for line in text.split("\n"):
         base, pos = pos, pos + len(line) + 1
@@ -139,7 +158,7 @@ def find_tables(text: str, allowed: set[str], ko: bool) -> Iterator[Match]:
                 for k, v in pairs:
                     (kind, shape, title), (a, b) = titles[k], row[v]
                     if kind in allowed and shape(text[a:b]):
-                        yield Match(kind, a, b, True, f"'{title}' 칸의 값" if ko else f"value next to '{title}'", 90)
+                        yield Match(kind, a, b, _sure(kind, titles), f"'{title}' 칸의 값" if ko else f"value next to '{title}'", 90)
                 columns = {}
                 continue
         if columns:
@@ -153,7 +172,7 @@ def find_tables(text: str, allowed: set[str], ko: bool) -> Iterator[Match]:
                         if i < len(cells):
                             a, b = cells[i]
                             if a < b and shape(text[a:b]) and not _is_title(text[a:b]):
-                                yield Match(kind, a, b, True, f"'{title}' 열의 값" if ko else f"value in the '{title}' column", 90)
+                                yield Match(kind, a, b, _sure(kind, heads), f"'{title}' 열의 값" if ko else f"value in the '{title}' column", 90)
                     continue
             columns = {}
         for s in "\t|,":
@@ -166,5 +185,6 @@ def find_tables(text: str, allowed: set[str], ko: bool) -> Iterator[Match]:
                 continue
             if len(head) >= 2 or head and s != "," and all(b - a <= 25 for a, b in cells):
                 columns = {i: v for i, v in head.items() if v[0] in allowed}
+                heads = head
                 sep, width = s, len(cells)
                 break

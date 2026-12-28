@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable, Literal
 
-from . import kr, sg, thorough as _thorough, uk, us
+from . import kr, kr_profile, sg, thorough as _thorough, uk, us
 from .common import IDENTITY
 from .files import read_file
 from .llm import LLM, ChatLLM, find_missed, judge_suspects
@@ -17,8 +17,8 @@ from .tables import find_tables
 from .types import Entity, Result, Status
 
 Mode = Literal["rules", "hybrid", "llm"]
-PACKS: dict[str, tuple[Rule, ...]] = {"kr": kr.RULES, "sg": sg.RULES, "uk": uk.RULES, "us": us.RULES}
-THOROUGH = {"kr": _thorough.KOREAN, "sg": _thorough.ENGLISH, "uk": _thorough.ENGLISH, "us": _thorough.ENGLISH}
+PACKS: dict[str, tuple[Rule, ...]] = {"kr": (*kr.RULES, *kr_profile.RULES), "sg": sg.RULES, "uk": uk.RULES, "us": us.RULES}
+THOROUGH = {"kr": (*_thorough.KOREAN, *kr_profile.WEAK), "sg": _thorough.ENGLISH, "uk": _thorough.ENGLISH, "us": _thorough.ENGLISH}
 ALIASES = {"gb": "uk", "usa": "us"}
 
 # 전각 숫자·영문·기호와 여러 대시·공백을 1:1로 바꾼다. 길이가 같아 위치가 유지된다.

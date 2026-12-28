@@ -22,6 +22,7 @@ uv run pytest
 | 파일 / File | 내용 / Contents |
 |---|---|
 | `src/finpii/kr.py`, `sg.py`, `uk.py`, `us.py` | 나라별 규칙 / rules per country |
+| `src/finpii/kr_profile.py` | 성별·학력·가족·종교·위치 등 신상 항목 / Korean personal details |
 | `src/finpii/english.py`, `common.py` | 함께 쓰는 규칙 / shared rules |
 | `src/finpii/names.py`, `names_en.txt` | 영어 이름 찾기와 이름 목록 / English names |
 | `src/finpii/korean.py`, `korean.dat` | 한국어 일상어와 이름 가리기 / Korean words vs. names (`tools/make_korean.py`) |

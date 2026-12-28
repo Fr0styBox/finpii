@@ -242,8 +242,12 @@ def _plausible(kind: str, value: str) -> bool:
     return True
 
 
+# 놓친 항목을 찾을 때 모델에게 묻지 않는 유형. 신상 항목까지 물으면 더 찾는 것 없이 오탐과 시간만 늘었다(KDPII 검증용 1,200문장).
+_NOT_ASKED = {"UNKNOWN_ID", "LOCATION", "BIOMETRIC", "GENDER", "EDUCATION", "BODY", "FAMILY", "HOBBY", "WEB_TRACE"}
+
+
 def find_missed(result: Result, llm: LLM, policy: Policy) -> None:
-    types = "\n".join(f"- {k}: {v['label']}" for k, v in policy.types.items() if k != "UNKNOWN_ID")
+    types = "\n".join(f"- {k}: {v['label']}" for k, v in policy.types.items() if k not in _NOT_ASKED)
     language = "ko" if policy.language == "ko" else "en"
     system = _FIND[language].format(types=types)
     found: list[Entity] = []
@@ -258,7 +262,7 @@ def find_missed(result: Result, llm: LLM, policy: Policy) -> None:
             continue
         for a in answers:
             value, kind = a.get("text"), a.get("type")
-            if not isinstance(value, str) or not value.strip() or kind not in policy.types or not _plausible(kind, value.strip()):
+            if not isinstance(value, str) or not value.strip() or kind not in policy.types or kind in _NOT_ASKED or not _plausible(kind, value.strip()):
                 continue
             for m in re.finditer(re.escape(value.strip()), result.text[start:end]):
                 s, t = start + m.start(), start + m.end()

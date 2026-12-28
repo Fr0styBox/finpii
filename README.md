@@ -102,7 +102,8 @@ These documents contain many bare codes from bank messages, and many real names 
 - By default, finpii leaves many unlabelled card and passport numbers unmarked in UK and Singapore text. Use thorough mode there.
 - In short Korean chat (KDPII, 4,891 sentences) finpii finds only 41% of names by default and 48% in thorough mode, where most of the names it flags are false alarms.
 - For Korean, ko-pii is better than our default mode on dates of birth (80.0% against 39.8%) and on addresses in short chat (29% against 15% on KDPII).
-- Credit, health, e-commerce and crypto items have only been checked with hand-written tests, because no suitable public data exists.
+- The personal details added in 0.6 for Korea are often missed in chat by default. On the same KDPII sentences, default / thorough mode finds 71% / 96% of religions, 35% / 81% of heights and weights, and 21% / 63% of schools, majors and grades. Of the items flagged with these types, 96 of 96 and 244 of 258 were right. Words such as "man" and "woman" mostly describe nobody in particular, so they are left alone (0% / 8%).
+- Credit, health, location, biometric, family, hobby, cookie, e-commerce and crypto items have only been checked with hand-written tests, because no suitable public data exists.
 
 See [benchmarks](https://github.com/datakim/finpii/tree/main/benchmarks) to reproduce.
 
@@ -178,18 +179,21 @@ Results on 1,200 lines of Korean chat (KDPII, 166 items) that were not used to w
 |---|---|---|---|---|---|
 | Rules, default | 74% | 99% | 52% | 25% | under 0.01 s |
 | Rules, thorough | 79% | 78% | 59% | 43% | under 0.01 s |
-| Thorough + `hybrid` | 74% | 100% | 48% | 32% | 2 s |
-| **Default + `llm`** | **89%** | 88% | **67%** | **86%** | 7 s |
+| Thorough + `hybrid` | 75% | 100% | 50% | 36% | 3 s |
+| **Default + `llm`** | **90%** | 88% | **74%** | **86%** | 10 s |
 
 `hybrid` removes false alarms, and also a few real names. `llm` finds more. This is a small sample, and results depend on the model: in development tests a 4B model left more false alarms in `hybrid` mode.
 
 - Text goes to an outside service only if you pass `allow_external=True`. Confirmed values are masked first, but **suspected and missed values are sent as they are**.
+- Korean personal details such as gender, education and location are found by rules only, even in `llm` mode. Asking the model for them too found nothing more in our tests and added false alarms.
 - The model cannot remove card, passport or national ID numbers. Items it rejects stay in `result.rejected`.
 - We have run it with local Qwen3.5 models only. The outside services have not been tested with a real key.
 
 ## Levels
 
 Korean levels follow the example table in the Korean privacy regulator's impact assessment guide (October 2025). **Singapore, UK and US law do not define such levels, so those are this project's own scheme.** The US has no single federal privacy law; the `us` policy draws on CCPA, the GLBA Safeguards Rule, HIPAA de-identification and NIST SP 800-122, and does not cover other state laws. Each item in the [policy files](https://github.com/datakim/finpii/tree/main/src/finpii/policies) lists its basis and says whether it is `listed` in the source or `interpreted` by this project. Have your compliance team review them, and override levels with your own JSON policy if needed.
+
+**Korean coverage.** Since version 0.6 finpii has a type for every kind of personal data named in that table, including gender, education, family, height and weight, hobbies, religion, political views, disability, location, biometric data and cookies. Their values are ordinary words, so an item needs a label or a clear phrase, and it is confirmed only when a person is identified nearby. Photos and fingerprint images are not detected. The other three countries do not have these extra types yet.
 
 **Kept current.** On 28 December 2026 we compared the cited articles with the official texts; the policy files record each version. We did not re-read four sources that time: the Singapore Act (its site blocks automated reading), WP248, NIST SP 800-122 and the IRS manual. A [weekly check](https://github.com/datakim/finpii/blob/main/tools/check_sources.py) looks at the official sites and fails when a cited law changes. Seven sources, including all of Singapore's, have no automatic check and are reviewed by hand.
 

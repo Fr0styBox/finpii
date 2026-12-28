@@ -7,7 +7,7 @@ import pytest
 from finpii import Policy
 
 NAMES = {"개인정보 보호법": "개인정보 보호법", "신용정보법": "신용정보의 이용", "가상자산이용자보호법": "가상자산 이용자", "정보통신망법": "정보통신망",
-         "전자상거래법": "전자상거래", "특정금융정보법": "특정 금융거래", "개인정보의 안전성": "개인정보의 안전성", "통관고유부호": "통관고유부호",
+         "전자상거래법": "전자상거래", "특정금융정보법": "특정 금융거래", "개인정보의 안전성": "개인정보의 안전성", "통관고유부호": "통관고유부호", "위치정보법": "위치정보의 보호",
          "개인정보 영향평가": "영향평가 수행안내서", "PDPA 2012": "Personal Data Protection Act", "PDPC Advisory Guidelines on Key": "Key Concepts",
          "PDPC Advisory Guidelines on NRIC": "NRIC", "UK GDPR": "UK GDPR", "Data Protection Act": "Data Protection Act", "WP248": "WP248",
          "CCPA": "California", "GLBA": "Safeguards", "HIPAA": "HIPAA", "NIST": "NIST", "IRS": "IRS"}

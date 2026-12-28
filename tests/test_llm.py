@@ -137,3 +137,15 @@ def test_implausible_answers_are_dropped():
 def test_thinking_and_cut_off_answers_are_read(answer):
     r = scan("별명은 달빛여우", mode="llm", llm=lambda s, u: answer)
     assert [e.text for e in r.entities if e.source == "llm"] == ["달빛여우"]
+
+
+def test_the_model_is_not_asked_for_personal_details_such_as_gender():
+    asked = []
+
+    def llm(system, user):
+        asked.append(system)
+        return '[{"type": "GENDER", "text": "여우"}, {"type": "LOCATION", "text": "달빛"}]'
+
+    r = scan("별명은 달빛 여우입니다", mode="llm", llm=llm)
+    assert "PERSON" in asked[-1] and "GENDER" not in asked[-1] and "LOCATION" not in asked[-1]
+    assert not r.entities
