@@ -112,7 +112,7 @@ def common_rules(lang: str) -> tuple[Rule, ...]:
             return True, t("카드 항목의 값 (검증번호는 불일치)", "labelled as a card number (check digit does not match)")
         if keyword or grouped:
             return False, t("카드번호 형식이지만 검증번호가 불일치", "looks like a card number but the check digit does not match")
-        return None
+        return (False, t("카드 번호 체계와 검증번호가 맞지만 항목 이름이 없음", "card number format and check digit match, but there is no label")) if luhn(d) else None
 
     def ipv6(m: re.Match, c: Context):
         try:
@@ -172,7 +172,7 @@ def common_rules(lang: str) -> tuple[Rule, ...]:
              always(t("카드 보안코드 항목의 값", "labelled as a card security code")), 86),
         Rule("CARD_SECRET", re.compile(r"(?:유효\s?기간|(?:card\s)?expir(?:y|es|ation)(?:\s?date)?|valid\s?(?:thru|until))" + SEP + r"(?P<v>(?:0[1-9]|1[0-2])\s?/\s?(?:20)?\d{2})(?!\s?/|\d)", re.I),
              always(t("카드 유효기간 항목의 값", "labelled as a card expiry date")), 86),
-        Rule("EMAIL", re.compile(r"(?<![\w.+-])[A-Za-z0-9][A-Za-z0-9._%+-]{0,63}@(?:[A-Za-z0-9-]{1,63}\.){1,5}[A-Za-z]{2,24}(?![A-Za-z])"),
+        Rule("EMAIL", re.compile(r"(?<![\w.+-])[A-Za-z0-9À-ÖØ-öø-ſ][A-Za-z0-9À-ÖØ-öø-ſ._%+'-]{0,63}@(?:[A-Za-z0-9-]{1,63}\.){1,5}[A-Za-z]{2,24}(?![A-Za-z])"),
              always(t("이메일 형식", "email format")), 95),
         Rule("IP", re.compile(r"(?<![\d.])\d{1,3}(?:\.\d{1,3}){3}(?!\d|\.\d)"), ip, 70),
         Rule("IP", re.compile(r"(?<![\w:.])(?=[\da-fA-F:]{0,39}[\da-fA-F])(?:[\da-fA-F]{1,4}:){7}[\da-fA-F]{1,4}(?![\w:])"), ipv6, 71),

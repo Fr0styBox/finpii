@@ -4,17 +4,17 @@ from __future__ import annotations
 import re
 
 from .common import SEP, always, common_rules, crypto_facts, digits, facts, valid_date
+from .names import LINK, WORD, NameRule
 from .rules import Check, Context, Rule
 
-_WORD = r"(?:(?:O['’]|D['’]|Mc|Mac)?[A-ZÀ-ÖØ-Þ][a-zß-öø-ÿ]+)(?:['’-](?:O['’]|Mc|Mac)?[A-ZÀ-ÖØ-Þ][a-zß-öø-ÿ]+)?"
-_LINK = r"(?:bin|binte|bte|binti|s/o|d/o|a/l|a/p|de la|de|del|della|di|da|du|van der|van den|van|von|der|la|le|al|y)"
+_WORD, _LINK = WORD, LINK
 NAME = rf"(?:{_WORD}|[A-Z]\.)(?:[ ](?:{_LINK}[ ])?(?:{_WORD}|[A-Z]\.)){{1,4}}"
-_CAPS_NAME = r"[A-Z][A-ZÀ-ÖØ-Þ'-]+(?:[ ](?:(?:BIN|BINTE|S/O|D/O)[ ])?[A-Z][A-ZÀ-ÖØ-Þ'-]*){1,4}"
+_CAPS_NAME = r"[A-Z][A-ZÀ-ÖØ-Þ'-]{1,30}(?:[ ](?:(?:BIN|BINTE|S/O|D/O)[ ])?[A-Z][A-ZÀ-ÖØ-Þ'-]{0,30}){1,4}"
 
 _NOT_NAME = re.compile(
     r"\b(?:Customers?|Clients?|Sir|Madam|Valued|Team|All|Members?|Users?|Hiring|Manager|Support|Services?|Bank|Limited|Ltd|Pte|LLP|Plc|Inc|"
     r"Company|Account|Address|Email|Phone|Contact|Number|Date|Order|Total|Credit|Card|Street|Road|Office|Department|Insurance|Policy|"
-    r"Colleagues?|Partners?|Applicants?|Guest|Sirs|Holder|Policyholders?|Shareholders?|Investors?|Committee|Community|Board|Stakeholders?|Attendees|Officer|Corporation|Enterprises|Exchange|Hospital|Shipping|Cent(?:er|re)|Associates|Message|Members|Students?|Employees?|Residents?|Subscribers?|Candidates?|Receiver|Corp|University|Unknown|None|Not|The|Please|Your|Our|Hello|Hi|Thank|Thanks|Yes|Security|Agent)\b", re.I)
+    r"Colleagues?|Partners?|Applicants?|Guest|Sirs|Holder|Policyholders?|Shareholders?|Investors?|Committee|Community|Board|Stakeholders?|Attendees|Officer|Corporation|Enterprises|Exchange|Hospital|Shipping|Cent(?:er|re)|Associates|Message|Members|Students?|Employees?|Residents?|Subscribers?|Candidates?|Receiver|Corp|Claimants?|Sellers?|Buyers?|Suppliers?|Sponsors?|Caregivers?|Participants?|Staff|Management|Owners?|Determined|Person|Representative|Physicians?|Doctor|Nurse|Name|Numbers|Analyst|Maestro|Observer|Host|Moderator|Editor|Speaker|Interviewer|Volunteers?|Parents?|Neighbou?rs?|Friends?|University|Unknown|None|Not|The|Please|Your|Our|Hello|Hi|Thank|Thanks|Yes|Security|Agent)\b", re.I)
 
 
 _PLACE = re.compile(r"\b(?:Avenue|Lane|Drive|Square|Park|Hill|House|University|College|School|Hospital|Airport|Station|Church|Group|Holdings|Partners|Associates|Foundation|"
@@ -46,15 +46,22 @@ Jean Pierre Michel Philippe Nicolas Alain Jacques Marcel Claude Isabelle Nathali
 _SURNAME_FIRST = frozenset("Tan Lim Lee Ng Ong Wong Goh Chua Chan Koh Teo Ang Yeo Tay Ho Low Toh Sim Chong Chia Seah Quek Heng Cheong Foo Leong Neo Poh Soh Phua Wee".split())
 
 
-def _bare(m: re.Match, c: Context):
-    words = m.group().split()
-    if re.search(r"(?<![\d,.$£€])\d{2,6}\s$", c.before(8)):
-        return None  # '9842 John Isle'처럼 번지 뒤에 오면 길 이름이다
-    if _NOT_NAME.search(m.group()) or _PLACE.search(m.group()) or m.group().isupper():
-        return None
-    if words[0] in _FIRST or words[0] in _SURNAME_FIRST and len(words) == 3:
-        return False, "looks like a person's name"
-    return None
+# 이름 사이에 끼거나 앞뒤에 붙는, 이름이 아닌 낱말. 문장 첫머리의 낱말과 제목, 회사 이름에 흔한 말을 담는다.
+TITLE_WORDS = re.compile(r"\b(?:" + "|".join("""
+A An And Any Are As At Be But By Can Do For From Has Have How If In Is It Its May More New No Of On Or Per Shall So Some Such Than That These They This Those To Under Up Upon We What When Where Which While Who Will With You
+Access Act Action Activity Additional Advanced Advisor Advisory Agency Agreement Amount Analysis Analytics Annual Application Approval Article Asset Assets Audit Authority Authorization Automated Average
+Balance Banking Base Benefit Benefits Best Bill Billing Blockchain Bond Box Brand Budget Building Business Buy Capital Case Cash Central Certificate Change Chapter Charge Check Chief City Claim Claims Class Clause Close Code
+Commercial Commission Commodity Common Communication Company Compliance Computer Condition Conditions Confidential Consultant Consulting Consumer Contents Contract Control Conversion Cost Country Coverage Currency Current Cyber Daily Data Debt
+Delivery Demand Deposit Description Design Detail Details Development Digital Director Disclosure Discount District Document Due Duty Early Economic Education Effective Electronic Emergency Employment End Energy Engineering Entry Environmental Equipment Equity
+Estate European Event Executive Expense Expenses External Federal Fee Fees Field File Final Finance Financial First Fixed Force Foreign Form Free Full Fund Funds Future General Global Gold Goods Government Grant Green Growth Guide
+Health Healthcare High Home Human Identification Important Income Industries Industry Information Initial Innovations Institute Instruction Instructions Instrument Integrated Interest Internal International Invest Investment Invoice Issue Item
+Job Joint Key King Kingdom Labor Language Last Law Learning Lease Legal Lending Level License Life Limit Line Liquid List Loan Loans Local Logistics London Long Loss Low Machine Main Maintenance Management Market Marketing Markets Material Maturity Media Medical Method Monthly Mortgage Mutual
+National Net Network Next North Note Notes Notice Object Offer Official Online Open Operating Operation Operations Option Options Original Other Overview Page Paid Party Pay Payment Payments Payroll Pension Performance Period Personal Place Plan Planning Platform Point Policies Port Portfolio Position Power Premium Price Primary Principal Privacy
+Private Procedure Process Processing Product Production Products Professional Profit Program Project Property Protection Protocol Provider Public Purchase Purpose Quality Quarter Quarterly Rate Rates Real Receipt Recipient Record Records Reference Register Registration Regulation Regulations Regulatory Related Relations Renewable Rent Report Reporting Request Required
+Requirements Research Reserve Resource Resources Response Result Results Retail Retirement Return Revenue Review Right Rights Risk Rule Rules Safety Sale Sales Savings Schedule Science Secret Section Secure Securities Security Self Senior Separation Service Settlement Share Shared Signature Smart Social Society Software Solution Solutions South Special Standard Start State Statement States Status Stock Store Strategic Strategies Strategy Street Subject Subscription Summary Supply Sustainable System Systems
+Table Tax Technical Technologies Technology Term Terms Test Third Time Title Tools Toronto Total Trade Trading Training Transaction Transactions Transfer Transport Travel Treasury Trust Type Union United Update Usage User Value Vehicle Vice Virtual Volume Wealth Week Welcome West Wire Work World Year York Yield
+January February March April June July August September October November December Monday Tuesday Wednesday Thursday Friday Saturday Sunday Dear Thank Thanks Regards Sincerely Best Kind Subject Hello
+""".split()) + r")\b", re.I)
 
 
 MONTHS = {m: i + 1 for i, m in enumerate("jan feb mar apr may jun jul aug sep oct nov dec".split())}
@@ -81,6 +88,31 @@ _DISEASE = (r"(?:(?:type [12] )?diabetes|cancer|(?:breast|lung|prostate|colon|sk
             r"hepatitis(?: [ABC])?|tuberculosis|leukaemia|leukemia|kidney (?:disease|failure)|multiple sclerosis)")
 
 
+_PHONE_SHAPE = r"\(?\d(?:[ .()-]{0,2}\d){6,14}"
+STREET_WORD = (r"(?:Road|Rd|Street|St|Avenue|Ave|Drive|Lane|Ln|Crescent|Close|Walk|Terrace|Grove|Boulevard|Blvd|Mews|Parade|Highway|Hwy|Court|Place|Way|Rise|Hill|Row|Link|View|Gardens?|Square|Circle|Turn|Loop|Central|Vale|Heights?|Sector|Park)")
+
+
+def _loose_phone(reason: str) -> Check:
+    def check(m: re.Match, c: Context):
+        v = m.group("v")
+        if re.fullmatch(r"\d{4}-\d{2}-\d{2}.*|\d{1,2}[-.]\d{1,2}[-.]\d{4}|\d{1,3}(?:\.\d{1,3}){3}", v):
+            return None  # 날짜나 IP 주소
+        if re.match(r"(?:1|\+1)?(?:800|833|844|855|866|877|888|900)\d{7}$|(?:44|0)?0?(?:800|808|3\d\d|84\d|87\d)\d{6,7}$", re.sub(r"[^\d+]", "", v)):
+            return None  # 회사 대표번호
+        return False, reason
+    return check
+
+
+def _street(m: re.Match, c: Context):
+    """거리 이름. 번지가 있거나, 뒤가 거리로만 쓰는 말이고 앞에 장소를 나타내는 말이 있을 때만 본다."""
+    if m.group("n") or m.group("m"):
+        first = re.sub(r"^\d+[A-Z]?,?\s", "", m.group())
+        return None if re.match(r"(?:Section|Article|Chapter|Figure|Table|The)\b", first) or m.group("n") and re.match(r"(?:19|20)\d\d$", m.group("n")) else (False, "street name with a house number")
+    if re.search(r"(?:Road|Rd|Street|Avenue|Ave|Lane|Drive|Crescent|Terrace|Close|Boulevard|Blvd)(?: \d{1,3}[A-Z]?)?$", m.group()) and re.search(r"(?:\b(?:at|on|in|to|near|along|from|of|address|via)|:|,|\()\s$", c.before(12), re.I):
+        return False, "street name without a house number"
+    return None
+
+
 def english_rules(currency: str, plain_number: str) -> tuple[Rule, ...]:
     """currency: 통화 기호나 코드의 정규식, plain_number: 뒤에 붙는 통화 코드."""
     unit = r"(?:\s?(?:k|m|bn|thousand|million|billion)\b)?"
@@ -93,12 +125,15 @@ def english_rules(currency: str, plain_number: str) -> tuple[Rule, ...]:
         *common_rules("en"),
         Rule("PERSON", re.compile(
             rf"(?i:(?<![A-Za-z])"
-            rf"(?:(?<![A-Za-z] )name|(?:full|customer|client|cardholder|patient|first and last|legal|first|last|family|given|borrower|recipient|beneficiary)[ _]name|account holder|payer|beneficiary|payee|recipient|card ?holder|policy ?holder|"
+            rf"(?:(?<![A-Za-z] )name|(?:full|customer|client|cardholder|patient|first and last|legal|first|last|family|given|borrower|recipient|beneficiary|applicant|employee|participant|guest|student|member|tenant|reviewer|contact|owner|buyer|seller|witness|passenger|parent|spouse)(?:[ _]full)?[ _]name|account holder|payer|beneficiary|payee|recipient|card ?holder|policy ?holder|"
             rf"insured|applicant|borrower|guarantor|contact person|ship to|deliver to|bill to|sold to|attn|sender|patient|employee|tenant|landlord)[\"'*]{{0,3}}\s?(?:is\s|[:=][*\"'\s]{{0,6}}))"
             rf"(?P<v>{NAME}|{_CAPS_NAME})(?![A-Za-z])"), person("labelled as a name"), 52),
-        Rule("PERSON", re.compile(rf"(?i:(?<![A-Za-z])(?:first|last|family|given|middle)[ _]name)[\"'*]{{0,3}}\s?[:=][*\"'\s]{{0,6}}(?P<v>{_WORD})(?![A-Za-z])"), person("labelled as a name"), 51),
-        Rule("PERSON", re.compile(rf"(?<![A-Za-z])(?:Mr|Mrs|Ms|Miss|Mdm|Madam|Dr|Prof|MR|MRS|MDM|DR)\.? (?P<v>{NAME}|{_CAPS_NAME}|{_WORD})(?![A-Za-z])"),
+        Rule("PERSON", re.compile(rf"(?i:(?<![A-Za-z])(?:(?:first|last|family|given|middle)[ _]name|surname|forename)[\"'*]{{0,3}}(?:\s?[:=][*\"'\s]{{0,6}}|\sis\s))(?P<v>{_WORD}(?:[ ]{_WORD}){{0,3}})(?![A-Za-z])"), person("labelled as a name"), 51),
+        Rule("PERSON", re.compile(rf"(?<![A-Za-z])(?:Mr|Mrs|Ms|Mx|Miss|Mister|Mdm|Madam|Madame|Dr|Doctor|Prof|Professor|MR|MRS|MS|MDM|DR)\.? (?P<v>{NAME}|{_CAPS_NAME}|{_WORD})(?![A-Za-z])"),
              person("name after a title"), 51),
+        Rule("PERSON", re.compile(rf"(?<![A-Za-z])(?:Mstr|Master|Sir|Captain|Capt|Judge|Senator|Officer|Rev|Reverend|Sgt|Lt|Mayor|Mayoress|Councillor|Nurse)\.? (?P<v>{NAME}|{_WORD})(?![A-Za-z])"),
+             lambda m, c: None if _NOT_NAME.search(m.group("v")) or TITLE_WORDS.search(m.group("v")) else (False, "could be a name after a title"), 31),
+        Rule("PERSON", re.compile(rf"(?<![A-Za-z])I, (?P<v>{NAME}|{_WORD})(?=,)"), person("self-introduction"), 50),
         Rule("PERSON", re.compile(rf"(?:^|\n)[ \t]*(?:Dear|Hi|Hello) (?P<v>{NAME}|{_WORD})(?=[,!\n])"), person("name in a greeting"), 50),
         Rule("PERSON", re.compile(rf"(?i:my name is|i am|this is|i'm) (?P<v>{NAME})(?![A-Za-z])"), person("self-introduction"), 50),
         Rule("PERSON", re.compile(
@@ -118,7 +153,24 @@ def english_rules(currency: str, plain_number: str) -> tuple[Rule, ...]:
         Rule("PERSON", re.compile(rf"(?<![A-Za-z])(?P<v>{NAME})(?=,? (?:\([^()\n]{{1,30}}\),? )?(?:residing at|who resides|an individual|born (?:on|in)|aged? \d))"), person("described as an individual"), 51),
         Rule("PERSON", re.compile(rf"(?:[Bb]etween|BETWEEN|[Aa]nd|AND|[Bb]y)[\s:]{{1,4}}(?P<v>{NAME})(?=,? \((?:the |hereinafter|[\"“]))"), person("party to an agreement", False), 30),
         Rule("PERSON", re.compile(rf"(?i:(?:regards|sincerely|faithfully|thank you|thanks|respectfully|cheers|truly),?)[ \t]*\n\s{{0,4}}(?P<v>{NAME})(?=[ \t]*(?:\n|$))"), person("name in a signature"), 50),
-        Rule("PERSON", re.compile(rf"(?<![A-Za-z]){_WORD}(?: (?:{_WORD}|[A-Z]\.)){{1,2}}(?![A-Za-z])"), _bare, 10),
+        NameRule(_FIRST, _SURNAME_FIRST, (TITLE_WORDS, _PLACE, _NOT_NAME)),
+
+        # 라벨은 분명하지만 그 나라 형식과 다른 전화번호. 외국 번호나 잘못 적은 번호일 수 있다.
+        Rule("PHONE", re.compile(rf"(?i:(?<![A-Za-z])(?:tele?phone|phone|mobile|cell|tel|fax|whatsapp|hotline|call(?:ing)?|text(?:ing)?|dial(?:ling|ing)?|ring|contact|reach(?:ed)?)(?![A-Za-z])[^\d\n+(@]{{0,24}})(?P<v>{_PHONE_SHAPE})(?![\w@]|[-.]\d)"),
+             _loose_phone("labelled as a phone number"), 12),
+        Rule("PHONE", re.compile(rf"(?<![\w+.-])(?P<v>\+(?!0|\d+\.00(?!\d)){_PHONE_SHAPE})(?![\w@]|[-.]\d)"), _loose_phone("international phone number"), 12),
+        Rule("PHONE", re.compile(r"(?<![\w+.,$€£/#-])(?P<v>\(?0(?=(?:[ .()-]{0,2}\d){8,13}(?![ .-]?\d))\d{1,5}\)?(?:[ .-]{1,2}\d{2,7}){1,4})(?![\w@]|[-.]\d)"),
+             _loose_phone("looks like a phone number"), 11),
+        Rule("ACCOUNT", re.compile(r"(?i:(?<![A-Za-z])(?:account|acct|a/c)\.?[\s_]?(?:numbers?|no\.?|#)(?:(?: [a-z]+){1,6} is| (?:such as|like))?)" + SEP + r"(?P<v>(?=(?:[A-Z -]{0,6}\d){6})[A-Z]{0,2}\d[\dA-Z]{1,20}(?:[ -][\dA-Z]{1,7}){0,8})(?![\w*]|-\w)"),
+             lambda m, c: (True, "labelled as an account number") if sum(ch.isdigit() for ch in m.group("v")) >= 6 else None, 80),
+        Rule("DRIVER_LICENSE", re.compile(r"(?i:driv(?:er|ing)['’]?s?[\s_\\-]*licen[sc]e(?:[\s_]*(?:card|numbers?|no\.?|data|details|#))?)" + SEP + r"(?P<v>(?=[A-Z .-]{0,8}\d)[A-Z\d][A-Z\d]{2,17}(?:[ .-][A-Z\d]{2,8}){0,4})(?![A-Za-z\d])"),
+             lambda m, c: (False, "labelled as a driving licence") if sum(ch.isdigit() for ch in m.group("v")) >= 3 else None, 45),
+        Rule("ADDRESS", re.compile(r"(?<![A-Za-z])(?i:(?:street|mailing|home|billing|shipping|delivery|postal|residential|site|property|office|registered|current)[ _]address|address|resid(?:es?|ing) at|lives? (?:at|on)|located at|property at)[\"'*]{0,3}(?:\s?[:=][*\"'\s]{0,6}|\s(?:is |of |at )?)(?P<v>\d{1,6}[A-Z]?,?(?:[ ](?:[A-ZÀ-ÖØ-Þ][\w'’.À-ÿ-]{0,24}|\d{1,4}(?:st|nd|rd|th)?[A-Z]?)(?![\w:])){1,6})"),
+             lambda m, c: (False, "labelled as an address") if re.search(r"[A-Z][a-z]|\b[A-Z]{2,}", m.group("v")) and not re.search(r"\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)", m.group("v")) else None, 13),
+        Rule("ADDRESS", re.compile(rf"(?<![\w.,$€£#-])(?:(?P<n>\d{{1,5}}[A-Z]?),?[ ])?(?:{_WORD}[ ]){{1,4}}{STREET_WORD}(?:[ ]\d{{1,3}}[A-Z]?(?![\w%]))?(?![A-Za-z])(?:,?[ ](?:No\.?[ ]|number[ ]|#)?(?P<m>\d{{1,5}}[A-Z]?)(?![\w%/:.-]))?"),
+             _street, 11),
+        Rule("ADDRESS", re.compile(r"(?i:(?<![A-Za-z])(?:post ?code|postal code|zip(?: ?code)?))[\"'*]{0,3}(?:\s?[:=][*\"'\s]{0,6}|\s(?:is |of )?)(?P<v>\d{5}(?:-\d{4})?|\d{6}|[A-Z]{1,2}\d[A-Z\d]?(?: ?\d[A-Z]{2})?)(?![\w-])"),
+             lambda m, c: (False, "labelled as a postal code"), 12),
 
         Rule("BIRTH_DATE", re.compile(_DOB + r"(?P<v>(?P<d>\d{1,2})\s?[-/. ]\s?(?P<m>\d{1,2})\s?[-/. ]\s?(?P<y>\d{4}|\d{2}))(?!\d)", re.I), _birth, 87),
         Rule("BIRTH_DATE", re.compile(_DOB + r"(?P<v>(?P<y>\d{4})-(?P<m>\d{1,2})-(?P<d>\d{1,2}))(?!\d)", re.I), _birth, 87),
@@ -177,4 +229,4 @@ def labelled(pattern: str, chars: int = 30):
     return lambda c: compiled.search(c.before(chars))
 
 
-__all__ = ["always", "digits", "english_rules", "labelled"]
+__all__ = ["TITLE_WORDS", "always", "digits", "english_rules", "labelled"]

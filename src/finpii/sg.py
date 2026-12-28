@@ -84,6 +84,8 @@ RULES: tuple[Rule, ...] = (
     Rule("ADDRESS", re.compile(rf"(?<![A-Za-z\d])(?:(?:Blk|Block)\s\d{{1,4}}[A-Z]?|\d{{1,4}}[A-Z]?)\s(?:[A-Z][A-Za-z'.]{{0,20}},?\s|\d{{1,3}},?\s){{1,6}}{_UNIT}"),
          always("address with a unit number"), 59),
     Rule("ADDRESS", re.compile(r"(?<![A-Za-z])(?:Singapore\s|S)\(?\d{6}\)?(?!\d)"), lambda m, c: (False, "postal code only"), 30),
+    Rule("ADDRESS", re.compile(r"(?<![A-Za-z])Singapore(?:[ ,]{1,2}(?:[A-Z@][\w'()@-]{0,20}|\d{1,3})){0,9}[ ,]{1,2}(?P<v>\d{6})(?!\d)"), lambda m, c: (False, "postal code after a place name"), 14),
+    Rule("ADDRESS", re.compile(r"(?<![\w.,$#-])(?:\d{1,4}[A-Z]?,?[ ])?(?:Jalan|Jln|Lorong|Lor)(?:[ ](?:[A-Z][A-Za-z']{1,20}|\d{1,3}[A-Z]?)){1,3}(?:,?[ ](?:No\.?[ ]|#)?\d{1,4}[A-Z]?)?(?![\w%/:.-]\w)"), lambda m, c: (False, "Singapore street name"), 15),
     Rule("VEHICLE", re.compile(r"(?:vehicle|car|plate|licence|license)\s?(?:plate|registration)?\s?(?:number|no\.?)?\s?(?:is)?\s?[:=]?\s?(?P<v>(?-i:S[A-Z]{2}\s?\d{1,4}\s?[A-Z]))(?![A-Za-z\d])", re.I),
          always("labelled as a vehicle number"), 65),
 )

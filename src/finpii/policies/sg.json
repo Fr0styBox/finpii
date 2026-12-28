@@ -215,6 +215,15 @@
       ],
       "grounds": "listed"
     },
+    "DRIVER_LICENSE": {
+      "label": "Driving licence number",
+      "level": 1,
+      "category": "National identifier",
+      "basis": [
+        "PDPA 2012, s 2(1)"
+      ],
+      "grounds": "interpreted"
+    },
     "PERSON": {
       "label": "Name",
       "level": 2,

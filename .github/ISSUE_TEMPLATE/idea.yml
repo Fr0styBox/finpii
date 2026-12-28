@@ -1,4 +1,4 @@
-name: 제안이나 질문 / Idea or question
+name: Idea or question / 제안이나 질문
 description: 새 기능, 새 나라, 질문을 남겨 주세요
 body:
   - type: textarea

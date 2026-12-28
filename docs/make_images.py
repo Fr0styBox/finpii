@@ -1,4 +1,4 @@
-"""README 그림을 만든다. 숫자는 benchmarks/masking.py의 결과를 옮긴 것이다.  python docs/make_images.py"""
+"""README 그림을 만든다. 숫자는 benchmarks/masking.py(한국)와 countries.py(나머지)의 결과를 옮긴 것이다.  python docs/make_images.py"""
 from pathlib import Path
 from xml.sax.saxutils import escape
 
@@ -8,12 +8,15 @@ THEMES = {"light": dict(bg="#ffffff", ink="#191919", sub="#666666", axis="#c2c2c
           "dark": dict(bg="#191919", ink="#efefef", sub="#9c9c9c", axis="#474747", brand="#338ced", other="#5c5c5c", card="#242424", line="#303030")}
 LEVEL = {1: ("#dc3c3d", "#ffffff"), 2: ("#fbb315", "#0b0b0b"), 3: ("#257de0", "#ffffff")}
 
-CHART = {
-    "ko": ("개인정보 100개 중 완전히 가린 개수", "한국어 문서 28,142건, 개인정보 96,573개 (K-PII-Bench 평가용)",
-           [("finpii 꼼꼼히 찾기", 96.3, 1), ("finpii 기본", 88.7, 1), ("ko-pii 1.32.0", 75.7, 0), ("maskingtape 0.4.1", 57.5, 0)]),
-    "en": ("Items fully masked, out of 100", "28,142 Korean documents, 96,573 personal data items (K-PII-Bench test split)",
-           [("finpii thorough", 96.3, 1), ("finpii default", 88.7, 1), ("ko-pii 1.32.0", 75.7, 0), ("maskingtape 0.4.1", 57.5, 0)]),
-}
+# 나라: (제목, [(도구, 완전히 가린 비율, finpii인지)])
+SCORES = [
+    (("South Korea", "한국"), "28,142", [("thorough", 96.3), ("default", 88.7), ("ko-pii", 75.7), ("maskingtape", 57.5)]),
+    (("United States", "미국"), "10,000", [("thorough", 96.9), ("default", 94.3), ("Presidio", 83.2), ("DataFog", 81.4)]),
+    (("United Kingdom", "영국"), "10,000", [("thorough", 93.7), ("default", 78.0), ("DataFog", 65.8), ("Presidio", 64.4)]),
+    (("Singapore", "싱가포르"), "10,000", [("thorough", 93.5), ("default", 77.2), ("Presidio + SG", 71.1), ("DataFog", 54.8)]),
+]
+CHART = {"en": ("Personal data fully masked, out of 100 items", "documents", {"thorough": "finpii thorough", "default": "finpii default"}),
+         "ko": ("개인정보 100개 중 완전히 가린 개수", "건", {"thorough": "finpii 꼼꼼히", "default": "finpii 기본"})}
 
 
 def text(x, y, s, size, fill, weight=400, anchor="start"):
@@ -26,16 +29,22 @@ def svg(w, h, t, body, title):
 
 
 def chart(lang, t):
-    title, sub, rows = CHART[lang]
-    left, width, body = 190, 470, []
-    body += [text(28, 40, title, 19, t["ink"], 600), text(28, 63, sub, 13, t["sub"])]
-    for i, (name, v, ours) in enumerate(rows):
-        y, w = 88 + i * 40, width * v / 100
-        body.append(text(left - 12, y + 16, name, 14, t["ink"], 600 if ours else 400, "end"))
-        body.append(f'<path d="M{left} {y}h{w - 4:.1f}a4 4 0 0 1 4 4v14a4 4 0 0 1 -4 4h-{w - 4:.1f}z" fill="{t["brand"] if ours else t["other"]}"/>')
-        body.append(text(left + w + 8, y + 16, f"{v}", 14, t["ink"], 600))
-    body.append(f'<path d="M{left} 80v164" stroke="{t["axis"]}"/>')
-    return svg(740, 262, t, body, title + ": " + ", ".join(f"{n} {v}" for n, v, _ in rows))
+    title, unit, ours = CHART[lang]
+    body, alt = [text(28, 40, title, 19, t["ink"], 600)], []
+    for n, (names, docs, rows) in enumerate(SCORES):
+        x, top = 28 + n % 2 * 400, 78 + n // 2 * 196
+        name = names[lang == "ko"]
+        left, full = x + 112, 210
+        body.append(text(x, top, name, 15, t["ink"], 600))
+        body.append(text(x + 360, top, f"{docs}{' ' if lang == 'en' else ''}{unit}", 12.5, t["sub"], anchor="end"))
+        for i, (tool, v) in enumerate(rows):
+            y, w, mine = top + 16 + i * 34, full * v / 100, tool in ours
+            body.append(text(left - 10, y + 15, ours.get(tool, tool), 13, t["ink"], 600 if mine else 400, "end"))
+            body.append(f'<path d="M{left} {y}h{w - 4:.1f}a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-{w - 4:.1f}z" fill="{t["brand"] if mine else t["other"]}"/>')
+            body.append(text(round(left + w + 7), y + 15, f"{v}", 13, t["ink"], 600))
+        body.append(f'<path d="M{left} {top + 10}v{34 * len(rows)}" stroke="{t["axis"]}"/>')
+        alt.append(f"{name}: " + ", ".join(f"{ours.get(k, k)} {v}" for k, v in rows))
+    return svg(820, 456, t, body, title + ". " + "; ".join(alt))
 
 
 DEMO = {

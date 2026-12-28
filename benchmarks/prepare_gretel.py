@@ -14,8 +14,24 @@ from pathlib import Path
 import pyarrow.parquet as pq
 
 
+# countries.py에서 쓰는 유형. 여러 도구가 함께 지원하는 것만 채점한다.
+KIND = {"name": "NAME", "first_name": "NAME", "last_name": "NAME", "email": "EMAIL", "phone_number": "PHONE", "street_address": "ADDRESS", "ssn": "NATIONAL_ID",
+        "credit_card_number": "CARD", "iban": "ACCOUNT", "bban": "ACCOUNT", "date_of_birth": "BIRTH_DATE", "passport_number": "PASSPORT",
+        "driver_license_number": "DRIVER_LICENSE", "ipv4": "IP", "ipv6": "IP"}
+
+
+def kind(text, s):
+    """'[Phone Number]' 같은 빈칸 표시와 숫자가 없는 번호는 실제 값이 아니라서 채점하지 않는다."""
+    k, value = KIND.get(s["label"]), text[s["start"]:s["end"]]
+    return None if not value or s["end"] > len(text) or "[" in value or k not in ("NAME", "ADDRESS", "EMAIL") and not any(c.isdigit() for c in value) else k
+
+
 def english(path):
-    return [{"text": r["generated_text"], "spans": json.loads(r["pii_spans"])} for r in pq.read_table(path).to_pylist() if r["language"] == "English"]
+    rows = [{"text": r["generated_text"], "spans": json.loads(r["pii_spans"])} for r in pq.read_table(path).to_pylist() if r["language"] == "English"]
+    for r in rows:
+        for s in r["spans"]:
+            s["kind"] = kind(r["text"], s)
+    return rows
 
 
 def sample(rows, seed):

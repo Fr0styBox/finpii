@@ -37,7 +37,9 @@ def _nhs(m: re.Match, c: Context):
 
 def _licence(m: re.Match, c: Context):
     d = m.group("n")
-    return (True, "GB driver number format") if 1 <= int(d[1:3]) % 50 <= 12 and 1 <= int(d[3:5]) <= 31 else None
+    if 1 <= int(d[1:3]) % 50 <= 12 and 1 <= int(d[3:5]) <= 31:
+        return True, "GB driver number format"
+    return False, "looks like a GB driver number but the date digits are not valid"
 
 
 def _phone(m: re.Match, c: Context):
@@ -66,7 +68,7 @@ RULES: tuple[Rule, ...] = (
     *english_rules(r"£|GBP", r"GBP|pounds"),
     Rule("NINO", re.compile(r"(?<![A-Za-z\d])[A-Z]{2}\s?\d{2}\s?\d{2}\s?\d{2}\s?[A-D](?![A-Za-z\d])"), _nino, 100),
     Rule("NHS_NO", re.compile(rf"{NUM_L}\d{{3}}[ -]?\d{{3}}[ -]?\d{{4}}{NUM_R}"), _nhs, 97),
-    Rule("DRIVER_LICENSE", re.compile(r"(?<![A-Za-z\d])(?:[A-Z]{5}|[A-Z]{1,4}9{1,4})\s?(?P<n>\d{6})\s?[A-Z][A-Z9]\s?[A-Z\d]{3}(?![A-Za-z\d])"), _licence, 98),
+    Rule("DRIVER_LICENSE", re.compile(r"(?<![A-Za-z\d])(?:[A-Z]{5}|[A-Z]{1,4}9{1,4})[ .-]?(?P<n>\d{6})[ .-]?[A-Z][A-Z9][ .-]?[A-Z\d]{3}(?![A-Za-z\d])"), _licence, 98),
     Rule("PASSPORT", re.compile(r"passport[\s_]?(?:number|no\.?)?" + SEP + r"(?P<v>\d{9}|[A-Z]{1,2}\d{6,8})(?![A-Za-z\d])", re.I), always("labelled as a passport number"), 98),
     Rule("TAX_ID", re.compile(r"(?:\bUTR\b|unique taxpayer reference)\s?(?:number|no\.?)?\s?(?:is)?\s?[:=]?\s?(?P<v>\d{5}\s?\d{5}(?:\d{3})?)(?!\d)", re.I), always("labelled as a UTR"), 98),
     Rule("ACCOUNT", re.compile(r"sort\s?code\s?(?:is)?\s?[:=]?\s?(?P<v>\d{2}[- ]?\d{2}[- ]?\d{2})(?!\d)", re.I), always("labelled as a sort code"), 98),

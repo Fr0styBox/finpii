@@ -128,6 +128,8 @@ RULES: tuple[Rule, ...] = (
     Rule("ACCOUNT", re.compile(r"(?<![A-Za-z])(?:account|acct)\.?[\s_]?(?:number|no\.?|#)" + SEP + r"(?P<v>\d(?:-?\d){5,16})(?![\d*]|[ -]\d)", re.I), always("labelled as a bank account number"), 89),
     Rule("ROUTING_NO", re.compile(r"(?:routing|\bABA\b|\bRTN\b)(?:[\s_]?transit)?[\s_]?(?:number|no\.?|#)?" + SEP + r"(?P<v>\d{9})(?!\d)", re.I), _routing, 102),
     Rule("BUSINESS_NO", re.compile(rf"{NUM_L}\d{{2}}-\d{{7}}{NUM_R}"), lambda m, c: (True, "labelled as an EIN") if _ein_label(c) else None, 88),
+    Rule("BUSINESS_NO", re.compile(r"(?i:(?<![A-Za-z])tax(?:payer)?[\s_]?id(?:entification)?(?:[\s_]?(?:number|no\.?|#))?(?: (?:for|of)(?: [\w&'.]+){1,5} is)?)" + SEP + r"(?P<v>[A-Z]?\d{8,9}|\d{2,3}-\d{2,3}-\d{3,4}|\d{2}-\d{6,8})(?![\w-])"),
+         always("labelled as a tax ID"), 87),
     Rule("PHONE", re.compile(r"(?<![\dA-Za-z.])(?<!\d-)(?:\+?1[-. ]?)?(?:\([2-9]\d{2}\)\s?|[2-9]\d{2}[-. ]?)[2-9]\d{2}[-. ]?\d{4}(?![\dA-Za-z])(?!-\d)"), _phone, 80),
     Rule("PHONE", re.compile(r"(?<![\dA-Za-z+])\+(?!\d+\.\d\d\s)(?!1[-. (\d])[2-9]\d{0,2}[-. ]?(?:\(0?\d{1,4}\)[-. ]?)?\d{1,4}(?:[-. ]?\d{2,4}){1,4}(?![\dA-Za-z])(?!\.\d)"),
          lambda m, c: (True, "international phone number format") if 8 <= len(digits(m.group())) <= 15 else None, 79),

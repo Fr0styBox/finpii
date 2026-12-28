@@ -1,4 +1,4 @@
-name: 놓쳤거나 잘못 찾았어요 / Missed or wrong detection
+name: Missed or wrong detection / 놓쳤거나 잘못 찾았어요
 description: finpii가 놓친 개인정보나 잘못 찾은 말을 알려 주세요
 body:
   - type: markdown

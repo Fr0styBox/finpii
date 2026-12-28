@@ -1,18 +1,18 @@
-# 기여 안내 / Contributing
+# Contributing / 기여 안내
 
 도움을 주셔서 고맙습니다. 한국어와 영어 모두 괜찮습니다. Korean and English are both welcome.
 
-## 먼저 지켜 주세요 / One rule
+## One rule / 먼저 지켜 주세요
 
 **실제 개인정보를 올리지 마세요.** 이슈, 테스트, 커밋 모두 해당합니다. 형식은 그대로 두고 값만 지어내 주세요.
 **Never post real personal data** in issues, tests or commits. Keep the format and make up the values.
 
-## 코드 없이 돕기 / Without code
+## Without code / 코드 없이 돕기
 
 - 놓친 예, 잘못 찾은 예를 이슈로 알려 주세요. / Report items that were missed or wrongly flagged.
 - 등급이나 법적 근거가 틀렸다면 출처와 함께 알려 주세요. / Tell us when a level or legal basis is wrong, with a source.
 
-## 코드로 돕기 / With code
+## With code / 코드로 돕기
 
 ```bash
 git clone https://github.com/datakim/finpii && cd finpii
@@ -23,6 +23,7 @@ uv run pytest
 |---|---|
 | `src/finpii/kr.py`, `sg.py`, `uk.py`, `us.py` | 나라별 규칙 / rules per country |
 | `src/finpii/english.py`, `common.py` | 함께 쓰는 규칙 / shared rules |
+| `src/finpii/names.py`, `names_en.txt` | 영어 이름 찾기와 이름 목록 / English names |
 | `src/finpii/tables.py` | 표의 열 제목으로 찾기 / column titles in tables |
 | `src/finpii/thorough.py` | 꼼꼼히 찾기 / thorough mode |
 | `src/finpii/files.py` | 파일에서 텍스트 뽑기 / file reading |

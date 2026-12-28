@@ -1,242 +1,160 @@
 # finpii
 
-[English](https://github.com/datakim/finpii/blob/main/README.en.md) · [PyPI](https://pypi.org/project/finpii/) · [기여하기](https://github.com/datakim/finpii/blob/main/CONTRIBUTING.md)
+[한국어](https://github.com/datakim/finpii/blob/main/README.ko.md) · [PyPI](https://pypi.org/project/finpii/) · [Contributing](https://github.com/datakim/finpii/blob/main/CONTRIBUTING.md)
 
-**문서 속 개인정보를 찾아, 얼마나 민감한지 1~3등급으로 나누고, 가려 주는 Python 라이브러리입니다.**
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/datakim/finpii/main/docs/demo-ko-dark.svg">
-  <img alt="대출 상담 기록에서 이름, 전화번호, 신용점수, 대출정보, 고객번호를 찾아 등급별로 표시한 예시" src="https://raw.githubusercontent.com/datakim/finpii/main/docs/demo-ko-light.svg">
-</picture>
-
-상담 기록을 외부에 넘기거나, AI에 문서를 넣거나, 파일을 공유하기 전에 "여기에 개인정보가 있나?"를 확인할 때 씁니다.
-
-- **금융 문서에 강합니다.** 주민번호나 계좌번호뿐 아니라 신용점수, 대출 잔액, 연체, 소득처럼 문맥을 봐야 아는 정보도 찾습니다. 이커머스와 가상자산 거래소 문서도 다룹니다.
-- **등급에 근거가 있습니다.** 항목마다 어떤 법이나 안내서를 따랐는지 함께 알려 줍니다.
-- **애매하면 숨기지 않습니다.** 확실한 것은 "확정", 애매한 것은 "의심"으로 나눠 사람이 확인할 목록을 만듭니다.
-- **파일을 그대로 넣을 수 있습니다.** PDF, 엑셀, 워드, 파워포인트, 한글(HWP·HWPX), 이메일을 읽습니다.
-- **문서가 밖으로 나가지 않습니다.** 기본 모드는 내 컴퓨터에서 규칙만으로 동작하고, 짧은 문서 한 건에 1ms가 걸리지 않습니다.
-
-한국, 싱가포르, 영국, 미국을 지원합니다.
-
-> 이 도구는 검토를 돕는 용도입니다. 모든 개인정보를 찾거나 법규 준수를 보장하지 않습니다.
-
-## 얼마나 잘 찾나요?
+**A Python library that finds personal data in documents, grades how sensitive it is from level 1 to 3, and masks it.**
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/datakim/finpii/main/docs/benchmark-ko-dark.svg">
-  <img alt="개인정보를 완전히 가린 비율: finpii 꼼꼼히 찾기 96.3%, finpii 기본 88.7%, ko-pii 75.7%, maskingtape 57.5%" src="https://raw.githubusercontent.com/datakim/finpii/main/docs/benchmark-ko-light.svg">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/datakim/finpii/main/docs/demo-en-dark.svg">
+  <img alt="Loan notes with name, phone, SSN, credit score and customer number found and coloured by level" src="https://raw.githubusercontent.com/datakim/finpii/main/docs/demo-en-light.svg">
 </picture>
 
-규칙을 만들 때 쓰지 않은 한국어 문서 28,142건으로 다른 공개 라이브러리와 비교했습니다. 다른 도구는 기본 설정으로 돌렸고, 세 도구가 모두 지원하는 10종만 셌습니다.
+Use it before you share a file, hand records to a vendor or send a document to an AI model.
 
-| | 완전히 가림 | 정밀도 | F1 |
-|---|---|---|---|
-| **finpii 꼼꼼히 찾기** | **96.3%** | 57.2% | 0.718 |
-| **finpii 기본** | **88.7%** | **98.2%** | **0.933** |
-| ko-pii 1.32.0 | 75.7% | 72.1% | 0.735 |
-| maskingtape 0.4.1 | 57.5% | 98.5% | 0.727 |
+- **Built for finance.** It finds SSNs, cards and account numbers, and also facts that need context, such as credit scores, loan balances, arrears and income. It covers e-commerce and crypto exchange documents too.
+- **Every level has a source.** Each item lists the law or guideline behind its level.
+- **It shows its doubts.** Clear matches are `confirmed`; unclear ones are `suspected`, for a person to check.
+- **It reads files.** PDF, Excel, Word, PowerPoint, Korean HWP/HWPX and email.
+- **Your documents stay on your machine.** The default mode uses rules only, with no network access, and takes a few milliseconds per document.
 
-- **완전히 가림:** 개인정보의 글자가 하나도 남지 않은 비율. **정밀도:** 찾은 것 중 진짜의 비율. **F1:** 유형까지 맞게 찾은 비율과 정밀도를 합친 점수.
-- **기본**은 균형이 좋고, **꼼꼼히 찾기**는 덜 놓치는 대신 오탐이 많습니다. 놓치면 안 되는 문서에 쓰세요.
+It covers South Korea, Singapore, the United Kingdom and the United States.
+
+> finpii supports human review. It does not find all personal data and does not guarantee legal compliance.
+
+## How well does it work?
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/datakim/finpii/main/docs/benchmark-en-dark.svg">
+  <img alt="Personal data fully masked by country. South Korea: finpii thorough 96.3, default 88.7, ko-pii 75.7. United States: 96.9, 94.3, Presidio 83.2. United Kingdom: 93.7, 78.0, DataFog 65.8. Singapore: 93.5, 77.2, Presidio 71.1." src="https://raw.githubusercontent.com/datakim/finpii/main/docs/benchmark-en-light.svg">
+</picture>
+
+We compared finpii with other open-source tools on documents that were not used to write its rules. "Fully masked" means no character of the item is left visible.
+
+| Fully masked / precision | South Korea | United States | United Kingdom | Singapore |
+|---|---|---|---|---|
+| **finpii thorough** | **96.3%** / 57% | **96.9%** / 77% | **93.7%** / 94% | **93.5%** / 94% |
+| **finpii default** | **88.7%** / 98% | **94.3%** / 97% | **78.0%** / 99% | **77.2%** / 99% |
+| [Presidio](https://pypi.org/project/presidio-analyzer/) 2.2.366 | – | 83.2% / 96% | 64.4% / 97% | 71.1% / 98% |
+| [DataFog](https://pypi.org/project/datafog/) 4.12.0 (spaCy) | – | 81.4% / 96% | 65.8% / 97% | 54.8% / 96% |
+| [redacta](https://pypi.org/project/redacta/) 1.4.0 | – | 46.7% / 97% | 37.6% / 99% | 25.7% / 99% |
+| [piigex](https://pypi.org/project/piigex/) 1.2.0 | – | 26.4% / 98% | 20.9% / 99% | 15.5% / 99% |
+| [scrubadub](https://pypi.org/project/scrubadub/) 2.0.1 | – | 26.1% / 99% | 21.0% / 99% | 12.5% / 99% |
+| [ko-pii](https://pypi.org/project/ko-pii/) 1.32.0 | 75.7% / 72% | – | – | – |
+| [maskingtape](https://pypi.org/project/maskingtape/) 0.4.1 | 57.5% / 99% | – | – | – |
+
+- **Default** gives few false alarms. **Thorough** misses less but flags more ordinary text, so use it when a miss is costly.
+- redacta, piigex and scrubadub mostly target numbers and emails, and their default settings find few or no names. piigex has no Singapore rules.
+
+**Against an AI model.** We also ran [OpenAI Privacy Filter](https://huggingface.co/openai/privacy-filter) (1.5B parameters) on the first 1,000 documents of each set.
+
+| Fully masked / precision | United States | US finance | United Kingdom | Singapore | Time per document |
+|---|---|---|---|---|---|
+| finpii thorough | **97%** / 77% | **87%** / 42% | **94%** / 93% | **93%** / 94% | 1–5 ms, CPU |
+| finpii default | 94% / 97% | 75% / 70% | 78% / 99% | 77% / 99% | 1–4 ms, CPU |
+| OpenAI Privacy Filter | 92% / 98% | 71% / 57% | 88% / 99% | 90% / 98% | 106–156 ms, laptop GPU |
+
+The model finds more than our default mode on the UK and Singapore sets, with similar precision. finpii finds more on US documents, is about 30 to 170 times faster, and gives a level and a reason for each item.
 
 <details>
-<summary><b>항목별 결과, 영어 결과, 측정 방법과 한계</b></summary>
+<summary><b>Results by item, finance documents, method and limits</b></summary>
 
-**한국어 항목별, 완전히 가린 비율** (K-PII-Bench 평가용)
+**By item, fully masked**
 
-| | finpii 기본 | finpii 꼼꼼히 | ko-pii | maskingtape |
-|---|---|---|---|---|
-| 이름 | 82.0% | 93.4% | 68.5% | 18.3% |
-| 주민등록번호 | 100% | 100% | 67.6% | 100% |
-| 이메일 | 100% | 100% | 100% | 100% |
-| 전화번호 | 100% | 100% | 100% | 100% |
-| 주소 | 65.5% | 85.2% | 62.7% | 57.1% |
-| 계좌번호 | 100% | 100% | 99.3% | 100% |
-| 여권번호 | 100% | 100% | 51.0% | 51.0% |
-| 생년월일 | 39.8% | 98.1% | **80.0%** | 57.4% |
-| 카드번호 | 100% | 100% | 8.8% | 8.8% |
-| 운전면허 | 100% | 100% | 90.2% | 90.2% |
+| | US default | US thorough | US Presidio | UK default | UK thorough | UK Presidio | SG default | SG thorough | SG Presidio |
+|---|---|---|---|---|---|---|---|---|---|
+| Name | 90.8% | 95.3% | 87.4% | 76.3% | 95.9% | 73.6% | 74.9% | 94.7% | 74.3% |
+| Address | 92.5% | 93.5% | 7.0% | 77.6% | 83.3% | 54.2% | 82.3% | 96.9% | 78.9% |
+| Phone | 99.8% | 100% | 99.6% | 88.4% | 90.3% | 41.1% | 87.8% | 90.6% | 41.3% |
+| Email | 99.1% | 99.1% | 99.2% | 99.1% | 99.1% | 99.2% | 99.2% | 99.2% | 99.3% |
+| Card | 98.8% | 98.9% | 35.6% | 28.5% | 99.1% | 25.5% | 30.5% | 99.7% | 35.6% |
+| Account | 94.9% | 98.6% | 77.8% | – | – | – | – | – | – |
+| Date of birth | 97.8% | 99.8% | 100% | – | – | – | – | – | – |
+| National ID | 99.6% | 100% | 95.4% | 100% | 100% | 100% | 100% | 100% | 100% |
+| Passport | – | – | – | 35.4% | 99.9% | 33.4% | 34.8% | 99.9% | 4.7% |
+| Driving licence | – | – | – | 81.5% | 87.0% | 8.0% | 20.4% | 28.0% | 6.0% |
 
-이 데이터는 건수는 많지만 **문장 틀이 49개뿐입니다.** 틀마다 평균을 내도 순위는 같습니다(꼼꼼히 95.5%, 기본 87.2%, ko-pii 75.9%, maskingtape 58.7%). 값이 무작위라 실제로 있을 수 없는 번호와 드문 성씨가 많고, 카드번호는 대부분 검증번호가 맞지 않아 finpii도 절반가량을 "의심"으로 분류합니다.
+**US finance documents** (Gretel, 12,000 documents)
 
-**영어**: Gretel 금융 문서 가운데 한 번도 보지 않은 12,000건, 개인정보 33,615개, `us` 규칙.
-
-| 완전히 가림 | 기본 | 꼼꼼히 |
+| | Fully masked | Precision |
 |---|---|---|
-| 전체 | 67.1% | 84.4% |
-| 이름 | 59.8% | 83.6% |
-| 주소 | 75.0% | 80.7% |
-| 전화번호 | 55.2% | 94.0% |
-| 이메일 | 98.4% | 98.4% |
-| SSN | 90.7% | 94.1% |
-| 여권번호 | 71.7% | 97.5% |
-| 운전면허 | 59.0% | 97.4% |
-| 정밀도 | 77.1% | 48.3% |
+| finpii thorough | 87.5% | 42% |
+| **finpii default** | **76.8%** | **68%** |
+| Presidio | 55.6% | 34% |
+| DataFog (spaCy) | 55.2% | 55% |
 
-이 데이터는 은행 전문처럼 라벨 없는 코드가 많아 어렵습니다. 정답에 라벨이 빠진 이름·이메일도 많아서 정밀도는 실제보다 낮게 나옵니다. 기본 모드는 800번 같은 대표번호를 일부러 뺍니다.
+These documents contain many bare codes from bank messages, and many real names and emails are not labelled in the answers, so true precision is higher than shown for every tool.
 
-**알려진 약점**
+**Data**
 
-- **사람이 쓴 짧은 대화에서는 이름과 주소를 많이 놓칩니다.** KDPII 대화 4,891문장에서 이름 재현율은 기본 47%, 꼼꼼히 62%입니다. 주소는 기본 15%로 ko-pii(29%)보다 낮습니다.
-- 위 데이터는 대부분 합성이라 실제 문서의 성능과 다를 수 있습니다. **도입 전에 자기 문서로 확인하세요.**
-- 신용·건강 정보, 이커머스와 가상자산 항목, 싱가포르·영국의 고유번호는 맞는 공개 데이터가 없어 직접 만든 테스트로만 확인했습니다.
-- 평가용 데이터는 두 번 채점했습니다. 첫 채점에서 주소를 일부만 가리는 것을 보고 개발용 데이터로 고친 뒤 다시 쟀습니다.
+- South Korea: [K-PII-Bench](https://huggingface.co/datasets/woohyun212/k-pii-bench) test set, 28,142 documents, 10 item types that all three tools support. It has only 49 sentence templates; averaging by template gives the same ranking.
+- United States: [Nemotron-PII](https://huggingface.co/datasets/nvidia/Nemotron-PII), 10,000 US documents. Finance: [Gretel](https://huggingface.co/datasets/gretelai/synthetic_pii_finance_multilingual).
+- United Kingdom and Singapore: [OpenPII 1.5M](https://huggingface.co/datasets/ai4privacy/pii-masking-openpii-1.5m), 10,000 documents each. Its national IDs are random characters, so we replaced them with made-up NINO and NRIC numbers that pass the check digit. That makes them easy for any tool with those rules.
 
-재현 방법은 [benchmarks](https://github.com/datakim/finpii/tree/main/benchmarks)에 있습니다.
+**Method**
+
+- Rules were tuned on separate development documents. The US, UK and Singapore test sets were scored once, after the rules were frozen. The Korean and finance sets were also used to score earlier versions.
+- Presidio and DataFog ran with spaCy's `en_core_web_lg`. For Presidio we turned on every rule for the country and, for Singapore, added [presidio-sg-recognizers](https://pypi.org/project/presidio-sg-recognizers/).
+- Precision on Korean text requires the right type. On English text any overlap with a labelled item counts, because tools name types differently. Dates, company names and URLs found by other tools are not counted against them.
+
+**Limits**
+
+- All of this data is synthetic. **Test on your own documents before you rely on it.** The UK and Singapore sets contain odd values, such as phone numbers in random formats.
+- By default, finpii leaves many unlabelled card and passport numbers unmarked in UK and Singapore text. Use thorough mode there.
+- For Korean, ko-pii is better than our default mode on dates of birth (80.0% against 39.8%) and on addresses in short chat (29% against 15% on KDPII).
+- Credit, health, e-commerce and crypto items have only been checked with hand-written tests, because no suitable public data exists.
+
+See [benchmarks](https://github.com/datakim/finpii/tree/main/benchmarks) to reproduce.
 
 </details>
 
-## 시작하기
+## Get started
 
 ```bash
-pip install finpii            # 텍스트, 엑셀, 워드, 파워포인트, HWPX, 이메일
-pip install "finpii[files]"   # PDF와 HWP까지
+pip install finpii            # text, Excel, Word, PowerPoint, HWPX, email
+pip install "finpii[files]"   # adds PDF and HWP
 ```
-
-Python 3.10 이상이 필요합니다.
 
 ```python
 from finpii import scan, scan_file
 
-r = scan("고객 김민수의 신용점수 742점, 문의 123-456-789012")
+r = scan("Client name: John Carter, SSN 219-09-9999, FICO score 742", country="us")
 
-r.level        # 1 → 확정 항목 중 가장 높은 등급
-r.confirmed    # 확정: 이름(2등급), 신용평점·등급(1등급)
-r.suspected    # 의심: 계좌번호와 비슷한 형식 → 사람이 확인할 목록
-r.redact()     # '고객 [이름]의 신용점수 [신용평점·등급], 문의 [계좌번호]'
+r.level        # 1
+r.confirmed    # enough evidence: format, check digit, label or context
+r.suspected    # needs a person to check
+r.redact()     # 'Client name: [Name], SSN [Social Security number], FICO score [Credit score]'
 
-r = scan_file("대출신청서.pdf", thorough=True)   # 파일을 꼼꼼히 찾기
-r.warnings     # 스캔한 쪽이나 그림처럼 읽지 못한 부분
+r = scan_file("statement.pdf", country="us", thorough=True)   # miss less, check more
+r.warnings     # parts that could not be read, such as scanned pages
 ```
-
-명령줄에서도 쓸 수 있습니다.
 
 ```bash
-finpii 고객목록.xlsx                    # 찾은 항목과 등급 목록
-finpii 상담기록.hwp --redact            # 가린 텍스트 출력
-finpii statement.pdf --country us       # 나라 지정 (kr, sg, uk, us)
-finpii 상담기록.txt --thorough          # 꼼꼼히 찾기
-finpii 상담기록.txt --json
-finpii 상담기록.txt --fail-on 1         # 1등급이 (의심 포함) 있으면 종료 코드 1
+finpii statement.pdf --country uk --redact
 ```
 
-## 할 수 있는 일
+`country` is `kr` (default), `sg`, `uk` or `us`. Command-line messages are in Korean; labels and reasons are in English for `sg`, `uk` and `us`.
 
-| 하고 싶은 일 | 방법 |
-|---|---|
-| 개인정보 찾고 등급 매기기 | `scan(text)` |
-| 파일 검사 | `scan_file(path)` |
-| 개인정보 가리기 | `result.redact()`, 1등급만 가리려면 `redact(levels=[1])` |
-| 최대한 놓치지 않기 | `thorough=True` |
-| 확인할 목록 만들기 | `result.suspected` |
-| 다른 나라 문서 | `country="sg"`, `"uk"`, `"us"` |
-| 회사 기준으로 등급 바꾸기 | [정책 JSON](#한국-등급-기준) |
-| 사내 번호 형식 추가 | `Scanner(extra_rules=[...])` |
-| 애매한 것은 AI에게 판단 맡기기 | [LLM 모드](#llm-함께-쓰기-선택) |
+`redact()` masks the extracted text, not the original file. Scanned pages need OCR first. Old Office formats, password-protected files and distribution-locked HWP files are not supported.
 
-### 찾는 항목
+## How it works
 
-| 분야 | 항목 |
-|---|---|
-| 공통 | 이름, 주소, 전화번호, 이메일, 생년월일, 신분증 번호, 비밀번호, IP, 차량번호 |
-| 금융 | 카드, 계좌, IBAN, 대출, 연체, 신용점수, 소득, 재산, 채무조정, 보험 |
-| 이커머스 | 배송지, 공동현관 비밀번호, 통관고유부호, 주문번호, 운송장번호, 환불계좌 |
-| 가상자산 | 지갑주소(BTC, ETH 계열, TRON, XRP, SOL), 개인키, 복구 문구, 입금 태그, 보유·출금 수량, 거래 해시, API 키 |
-| 민감정보 | 병명과 치료, 노조·정당 가입, 범죄 경력 |
+1. **Shape:** match the format of numbers and words.
+2. **Check:** verify check digits and dates (cards, IBAN, routing numbers, wallet addresses).
+3. **Context:** read nearby labels, table column titles and whether a person is named close by. "Score 742" next to a name is confirmed; "scores above 700" is treated as a general condition.
+4. **Level:** apply the country policy, which is a separate JSON file, so a change in the law does not touch the rules.
 
-### 읽는 파일
+An optional LLM mode can judge the suspected items. It connects to local models unless you pass `allow_external=True`, and has been tested only against a fake server.
 
-| 형식 | 비고 |
-|---|---|
-| txt, csv, json, xml, html, md 등 | UTF-8, UTF-16, CP949(EUC-KR) 자동 인식 |
-| xlsx, docx, pptx, hwpx, eml | 추가 설치 없음. 이메일은 첨부파일까지 검사 |
-| pdf, hwp | `pip install "finpii[files]"` 필요 |
+## Levels
 
-- `redact()`는 원본 파일이 아니라 **뽑아낸 텍스트**를 가립니다. 원본 서식을 유지한 채 가리는 기능은 아직 없습니다.
-- 스캔한 PDF와 그림 속 글자는 읽지 못하며, `warnings`로 알립니다. 먼저 글자 인식(OCR)을 하세요.
-- 옛 형식(xls, doc, ppt), 암호가 걸린 파일, 배포용 HWP는 읽지 못합니다.
+Korean levels follow the example table in the Korean privacy regulator's impact assessment guide (October 2025). **Singapore, UK and US law do not define such levels, so those are this project's own scheme.** The US has no single federal privacy law; the `us` policy draws on CCPA, the GLBA Safeguards Rule, HIPAA de-identification and NIST SP 800-122, and does not cover other state laws. Each item in the [policy files](https://github.com/datakim/finpii/tree/main/src/finpii/policies) lists its basis and says whether it is `listed` in the source or `interpreted` by this project. Have your compliance team review them, and override levels with your own JSON policy if needed.
 
-## 어떻게 찾나요?
+## Contributing
 
-네 단계를 거칩니다. 기본 모드는 AI를 쓰지 않아서 같은 문서에는 항상 같은 결과가 나옵니다.
+Everyone is welcome, with or without code. The most useful thing you can send is an example that finpii missed or got wrong: [open an issue](https://github.com/datakim/finpii/issues/new/choose). We would also like help with name and address recall, new countries, level sources, OCR, and masking inside the original file. See the [contributing guide](https://github.com/datakim/finpii/blob/main/CONTRIBUTING.md).
 
-| 단계 | 하는 일 | 예 |
-|---|---|---|
-| 1. 모양 | 번호와 글자의 형식을 봅니다 | `000000-0000000`은 주민번호 모양 |
-| 2. 검증 | 검증번호와 날짜를 계산합니다 | 카드번호, 주민번호, IBAN, 지갑주소 |
-| 3. 문맥 | 앞뒤 말, 표의 열 제목, 가까운 사람 이름을 봅니다 | "신용점수 742점"은 옆에 이름이 있으면 확정, 없으면 의심. "700점 이상 고객 대상"은 상품 조건으로 판단 |
-| 4. 등급 | 나라별 정책에 따라 등급과 근거를 붙입니다 | 신용점수 → 1등급, 근거: 신용정보법 제2조 |
+**Never put real personal data in issues or tests.**
 
-규칙과 등급 정책은 따로 있어서, 법이 바뀌면 정책 파일만 고치면 됩니다.
-
-## 나라와 등급
-
-탐지 규칙과 등급 정책이 나라마다 다릅니다. 기본값은 `kr`이며, 한 번에 한 나라의 규칙만 적용합니다.
-
-| 나라 | 고유 항목 | 등급 근거 |
-|---|---|---|
-| `kr` 한국 | 주민·외국인등록번호, 운전면허, 여권, 통관고유부호, CI | 개인정보 영향평가 수행안내서, 신용정보법, 가상자산이용자보호법 등 |
-| `sg` 싱가포르 | NRIC/FIN, CPF 번호, 여권, UEN | PDPA, 데이터 유출 통지 규정(2021) 별표, NRIC 가이드라인 |
-| `uk` 영국 | NINO, NHS 번호, 운전면허, 여권, UTR, sort code | UK GDPR 제4·9·10조, DPA 2018 |
-| `us` 미국 | SSN, ITIN, 운전면허, 여권, 메디케어 번호, 라우팅 번호, EIN | CCPA, GLBA 세이프가드 규칙, HIPAA 비식별 규칙, NIST SP 800-122 |
-
-싱가포르, 영국, 미국 법에는 1~3등급 체계가 없습니다. 세 나라의 등급은 법 조항을 참고해 **이 프로젝트가 정한 것**입니다. 미국은 모든 분야에 적용되는 연방 개인정보법이 없고 주마다 법이 다릅니다. 여기서는 주법 가운데 캘리포니아 CCPA만 참고했습니다.
-
-### 한국 등급 기준
-
-기본 정책은 개인정보보호위원회 「개인정보 영향평가 수행안내서」(2025.10 개정판) 36~37쪽의 영향도 등급표 예시를 따릅니다.
-
-| 등급 | 항목 |
-|---|---|
-| 1 | 주민·외국인등록번호, 여권, 운전면허, 병력·민감정보, 비밀번호, 카드, 계좌, 대출, 연체, 신용평점, 소득, 재산, 채무조정, 체납, 보험, CI/DI, 통관고유부호, 건강보험·연금 번호, 지갑주소, 코인 보유량, 개인키, 출입문 비밀번호 |
-| 2 | 이름, 주소, 전화번호, 이메일, 생년월일, 직장, 차량번호 |
-| 3 | 고객번호, 사번, IP, MAC, 주문번호, 운송장번호, 입금 태그, 거래 해시, 사업자등록번호 |
-
-이 표는 법적 의무 기준이 아니라 안내서의 **예시**입니다. 항목마다 `grounds`로 근거의 성격을 표시합니다.
-
-- `listed`: 등급표에 직접 적혀 있음
-- `interpreted`: 이 프로젝트가 신용정보법 제2조 등을 근거로 해석함 (대출, 연체, 신용평점, 지갑주소 등). **도입 전에 준법·법무 담당자의 확인이 필요합니다.**
-- `custom`: 사용자가 바꿈
-
-정책은 나라마다 [JSON 파일](https://github.com/datakim/finpii/tree/main/src/finpii/policies) 하나이며, 회사 기준에 맞게 일부만 덮어쓸 수 있습니다.
-
-```json
-{"id": "우리회사@2026.12", "extends": "kr", "types": {"CUSTOMER_ID": {"level": 2}}}
-```
-
-```python
-from finpii import Policy, Scanner
-scanner = Scanner(policy=Policy.load("policy.json"))
-```
-
-### LLM 함께 쓰기 (선택)
-
-| mode | 동작 |
-|---|---|
-| `rules` (기본) | 규칙만 사용 |
-| `hybrid` | 의심 항목만 LLM이 판단 |
-| `llm` | `hybrid`에 더해 규칙이 놓친 항목도 LLM이 찾음. 새로 찾은 것은 의심으로 표시 |
-
-```python
-from finpii import ChatLLM, Scanner
-scanner = Scanner(mode="hybrid", llm=ChatLLM("모델이름"))  # 기본 주소: 로컬 Ollama
-```
-
-- OpenAI 호환 API면 `base_url`로 연결할 수 있습니다. 그 외에는 `(system, user) -> str` 함수를 넘기세요.
-- 확정된 값은 가린 뒤에 보냅니다. **의심 항목과 규칙이 놓친 값은 그대로 전송됩니다.** 그래서 외부 주소는 `allow_external=True`를 지정해야만 쓸 수 있습니다.
-- LLM이 개인정보가 아니라고 한 항목은 지우지 않고 `r.rejected`에 남깁니다. 호출이 실패하면 의심 상태를 유지하고 `r.warnings`에 기록합니다.
-
-## 함께 만들어요
-
-누구나 참여할 수 있습니다. 코드를 몰라도 괜찮습니다.
-
-- **놓치거나 잘못 찾은 예를 알려 주세요.** 가장 큰 도움이 됩니다. [이슈 남기기](https://github.com/datakim/finpii/issues/new/choose)
-- **이런 도움을 기다립니다:** 이름·주소 재현율 높이기, 새 나라(일본, EU 등) 규칙, 등급 근거 검토, 스캔 문서 글자 인식, 원본 서식을 유지한 채 가리기
-- 시작하는 방법은 [기여 안내](https://github.com/datakim/finpii/blob/main/CONTRIBUTING.md)에 있습니다.
-
-**이슈와 테스트에 실제 개인정보를 넣지 마세요.** 지어낸 값으로 바꿔 주세요.
-
-## 라이선스
+## License
 
 [Apache License 2.0](https://github.com/datakim/finpii/blob/main/LICENSE)

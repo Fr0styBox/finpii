@@ -5,5 +5,5 @@ from .llm import ChatLLM, LLMError
 from .policy import Policy
 from .types import Entity, Result, Status
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 __all__ = ["ChatLLM", "Entity", "LLMError", "Policy", "Result", "Rule", "Scanner", "Status", "UnsupportedFile", "read_file", "scan", "scan_file"]

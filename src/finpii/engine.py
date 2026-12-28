@@ -89,7 +89,7 @@ def _resolve(matches: Iterable[Match]) -> list[Match]:
 # 주소 뒤에 이어지는 부분: ' (성건동)', ', London, SE1 1BB, UK'
 _ADDRESS_TAIL = {
     "ko": re.compile(r"\s?\([가-힣\d][가-힣A-Za-z\d ,]{1,24}\)"),
-    "en": re.compile(r"(?:,?[ ](?:West|East|North|South|[NSEW]{1,2})(?![A-Za-z]))?(?:,[ ]?(?:\d{4,5}(?![\d-])|[A-Z]{1,2}\d[A-Z\d]?[ ]\d[A-Z]{2}|[A-Z]\d[A-Z][ ]?\d[A-Z]\d"
+    "en": re.compile(r"(?:,?[ ](?:Apt|Apartment|Unit|Suite|Ste)\.?[ ][A-Z\d]{1,5}(?![\w-])|[ ]\d{1,4}[A-Z]?(?=[.,;\n]|$))?(?:,?[ ](?:West|East|North|South|[NSEW]{1,2})(?![A-Za-z]))?(?:,[ ]?(?:\d{4,5}(?![\d-])|[A-Z]{1,2}\d[A-Z\d]?[ ]\d[A-Z]{2}|[A-Z]\d[A-Z][ ]?\d[A-Z]\d"
                      r"|[A-ZÀ-ÖØ-Þ][\w'’.À-ÿ-]{1,24}(?:[ ][A-ZÀ-ÖØ-Þ][\w'’.À-ÿ-]{0,24}){0,2}(?:[ ]\d{5}(?:-\d{4})?|[ ][A-Z]{1,2}\d[A-Z\d]?[ ]\d[A-Z]{2})?)(?![A-Za-z\d])){0,4}"),
 }
 
