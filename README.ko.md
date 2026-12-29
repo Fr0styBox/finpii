@@ -1,6 +1,6 @@
 # finpii
 
-[English](https://github.com/datakim/finpii/blob/main/README.md) · [PyPI](https://pypi.org/project/finpii/) · [기여하기](https://github.com/datakim/finpii/blob/main/CONTRIBUTING.ko.md)
+[English](https://github.com/datakim/finpii/blob/main/README.md) · [바로 써보기](https://datakim.github.io/finpii/ko.html) · [PyPI](https://pypi.org/project/finpii/) · [소개 글](https://www.financialailab.com/posts/finpii/) · [기여하기](https://github.com/datakim/finpii/blob/main/CONTRIBUTING.ko.md)
 
 **문서 속 개인정보를 찾아, 얼마나 민감한지 1~3등급으로 나누고, 가려 주는 Python 라이브러리입니다.**
 
@@ -19,6 +19,8 @@
 - **문서가 밖으로 나가지 않습니다.** 기본 모드는 내 컴퓨터에서 규칙만으로 동작하고, 문서 한 건에 몇 밀리초면 됩니다.
 
 한국, 싱가포르, 영국, 미국을 지원합니다.
+
+**[브라우저에서 바로 써보기](https://datakim.github.io/finpii/ko.html)**: 설치할 것이 없고, 입력한 글은 어떤 서버로도 보내지 않습니다.
 
 > 이 도구는 검토를 돕는 용도입니다. 모든 개인정보를 찾거나 법규 준수를 보장하지 않습니다.
 

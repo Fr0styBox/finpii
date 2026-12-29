@@ -110,3 +110,14 @@ def test_long_text_stays_fast():
     for text in ("Oliver Bennett is in arrears " * 3000, "a few " * 10000, "is now " * 10000):
         scan(text, country="uk")
     assert time.perf_counter() - start < 20
+
+
+@pytest.mark.parametrize("country,text,amount", [
+    ("sg", "Customer: Tan Wei Ming, NRIC S1234567D. Annual income S$84,000, single.", "S$84,000"),
+    ("us", "Client name: John Carter, SSN 219-09-9999. Annual income $84,000, single.", "$84,000"),
+    ("uk", "Customer name: Emily Clarke. Annual salary £5, paid weekly.", "£5"),
+    ("us", "Client name: John Carter, SSN 219-09-9999. Annual income $1,250,000.50, single.", "$1,250,000.50"),
+    ("kr", "고객 박서연, 연봉 ₩84,000,000, 미혼", "₩84,000,000"),
+])
+def test_amount_stops_before_the_comma_after_it(country, text, amount):
+    assert amount in [e.text for e in scan(text, country=country).entities]

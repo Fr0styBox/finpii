@@ -1,6 +1,6 @@
 # finpii
 
-[한국어](https://github.com/datakim/finpii/blob/main/README.ko.md) · [PyPI](https://pypi.org/project/finpii/) · [Contributing](https://github.com/datakim/finpii/blob/main/CONTRIBUTING.md)
+[한국어](https://github.com/datakim/finpii/blob/main/README.ko.md) · [Try it online](https://datakim.github.io/finpii/) · [PyPI](https://pypi.org/project/finpii/) · [Blog post](https://www.financialailab.com/en/finpii/) · [Contributing](https://github.com/datakim/finpii/blob/main/CONTRIBUTING.md)
 
 **A Python library that finds personal data in documents, grades how sensitive it is from level 1 to 3, and masks it.**
 
@@ -19,6 +19,8 @@ Use it before you share a file, hand records to a vendor or send a document to a
 - **Your documents stay on your machine.** The default mode uses rules only, with no network access, and takes a few milliseconds per document.
 
 It covers South Korea, Singapore, the United Kingdom and the United States.
+
+**[Try it in your browser](https://datakim.github.io/finpii/)**, nothing to install. The text you type is not sent to any server.
 
 > finpii supports human review. It does not find all personal data and does not guarantee legal compliance.
 

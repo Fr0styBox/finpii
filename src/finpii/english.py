@@ -153,7 +153,7 @@ def _street(m: re.Match, c: Context):
 def english_rules(currency: str, plain_number: str) -> tuple[Rule, ...]:
     """currency: pattern for currency signs and codes. plain_number: currency codes that follow the amount."""
     unit = r"(?:\s?(?:k|m|bn|thousand|million|billion)\b)?"
-    money = rf"(?:(?:{currency})\s?\d[\d,]{{0,18}}(?:\.\d{{1,2}})?{unit}|\d[\d,]{{0,18}}(?:\.\d{{1,2}})?{unit}\s?(?:{plain_number}))"
+    money = rf"(?:(?:{currency})\s?\d(?:[\d,]{{0,17}}\d)?(?:\.\d{{1,2}})?{unit}|\d(?:[\d,]{{0,17}}\d)?(?:\.\d{{1,2}})?{unit}\s?(?:{plain_number}))"
 
     def f(kind: str, reason: str, *patterns: str) -> list[Rule]:
         return facts("en", kind, reason, *patterns)

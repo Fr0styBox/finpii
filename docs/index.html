@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://cdn.jsdelivr.net 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; connect-src https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; base-uri 'none'; form-action 'none'">
+<title>finpii demo: find and mask personal data in finance documents</title>
+<meta name="description" content="Try finpii in your browser. It finds names, SSNs, NRICs, account numbers, credit scores and arrears, grades them by level and masks them. Your text is not uploaded.">
+<link rel="canonical" href="https://datakim.github.io/finpii/">
+<link rel="alternate" hreflang="en" href="https://datakim.github.io/finpii/">
+<link rel="alternate" hreflang="ko" href="https://datakim.github.io/finpii/ko.html">
+<meta property="og:type" content="website">
+<meta property="og:title" content="finpii demo: find and mask personal data in finance documents">
+<meta property="og:description" content="Try finpii in your browser. It finds names, SSNs, NRICs, account numbers, credit scores and arrears, grades them by level and masks them. Your text is not uploaded.">
+<meta property="og:url" content="https://datakim.github.io/finpii/">
+<meta property="og:image" content="https://datakim.github.io/finpii/social.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="demo.css">
+</head>
+<body>
+<header>
+<nav><strong>finpii</strong> <a href="https://github.com/datakim/finpii">GitHub</a> <a href="https://pypi.org/project/finpii/">PyPI</a> <a href="ko.html" lang="ko" hreflang="ko">한국어</a></nav>
+<h1>Find and mask personal data in finance documents</h1>
+<p>Edit the text or paste your own. finpii marks what it finds, grades it from level 1 to 3 and shows the legal source.</p>
+</header>
+<main>
+<div class="controls">
+<fieldset><legend>Country</legend>
+<label class="pill"><input type="radio" name="country" value="us" checked><span>United States</span></label>
+<label class="pill"><input type="radio" name="country" value="uk"><span>United Kingdom</span></label>
+<label class="pill"><input type="radio" name="country" value="sg"><span>Singapore</span></label>
+<label class="pill"><input type="radio" name="country" value="kr"><span>South Korea</span></label>
+</fieldset>
+<label class="check"><input type="checkbox" id="thorough"> Thorough mode: miss less, check more</label>
+</div>
+<div class="panels">
+<section class="panel">
+<div class="panel-head"><h2><label for="input">Text</label></h2></div>
+<textarea id="input" maxlength="20000" spellcheck="false" autocomplete="off"></textarea>
+</section>
+<section class="panel" aria-labelledby="result-title">
+<div class="panel-head"><h2 id="result-title">Result</h2>
+<fieldset><legend>View</legend>
+<label class="pill"><input type="radio" name="view" value="found" checked><span>Found</span></label>
+<label class="pill"><input type="radio" name="view" value="masked"><span>Masked</span></label>
+</fieldset></div>
+<div id="output"></div>
+</section>
+</div>
+<ul class="key"><li><i class="l1"></i>Level 1, most sensitive</li><li><i class="l2"></i>Level 2</li><li><i class="l3"></i>Level 3</li><li><i class="suspected"></i>Dashed outline: suspected, needs a person to check</li></ul>
+<p class="note">finpii runs inside this page. The text you type is not sent to any server.</p>
+<p id="status" role="status"></p>
+<div class="table" id="details" hidden>
+<table>
+<caption class="visually-hidden">Items found</caption>
+<thead><tr><th scope="col">Level</th><th scope="col">Item</th><th scope="col">Status</th><th scope="col">Why</th><th scope="col">Source</th></tr></thead>
+<tbody id="rows"></tbody>
+</table>
+</div>
+<section class="install">
+<h2>Use it in Python</h2>
+<pre><code>pip install finpii</code></pre>
+<p class="note">It also reads and masks PDF, Excel, Word and PowerPoint files. See the <a href="https://github.com/datakim/finpii#get-started">guide on GitHub</a>.</p>
+</section>
+</main>
+<footer><span id="version"></span> does not find all personal data and does not guarantee legal compliance. Have a person check the result.</footer>
+<script type="application/json" id="strings">{"loading": "Loading Python in your browser (about 7 MB, first visit only)…", "failed": "Could not load the demo. Check your connection and reload the page.", "none": "Nothing found in this text.", "found": "Found {n}. Document level: {level}.", "unclear": "to be checked", "confirmed": "Confirmed", "suspected": "Suspected"}</script>
+<script src="https://cdn.jsdelivr.net/pyodide/v314.0.8/full/pyodide.js" integrity="sha384-0Tw0jFeRF+UzB1HbzjzDi5ZNMyMclQPHmYkEquv9V+lAj/rZBHxu1c35Uq28kDPo" crossorigin="anonymous"></script>
+<script src="demo-samples.js"></script>
+<script src="demo.js"></script>
+</body>
+</html>

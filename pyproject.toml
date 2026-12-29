@@ -11,7 +11,7 @@ requires-python = ">=3.10"
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
 dependencies = []
-keywords = ["pii", "privacy", "fintech", "e-commerce", "crypto", "korean", "singapore", "uk", "us", "개인정보"]
+keywords = ["pii", "pii-detection", "privacy", "data-masking", "anonymization", "redaction", "de-identification", "gdpr", "compliance", "fintech", "finance", "e-commerce", "crypto", "llm", "korean", "singapore", "uk", "us", "개인정보", "비식별화"]
 classifiers = [
   "Development Status :: 3 - Alpha",
   "Intended Audience :: Developers",
@@ -24,6 +24,7 @@ classifiers = [
 ]
 
 [project.urls]
+Homepage = "https://datakim.github.io/finpii/"
 Repository = "https://github.com/datakim/finpii"
 Issues = "https://github.com/datakim/finpii/issues"
 
