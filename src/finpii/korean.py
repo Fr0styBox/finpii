@@ -16,6 +16,7 @@ _JOSA = re.compile(r"(?:은|는|이|가|을|를|의|에|도|만|과|와|로|으�
 _DOING = re.compile(r"[가-힣]{2,8}하(?:여|고|였|는|며|기|지|게|면|려|도록)[가-힣]{0,6}$")
 _HADA = re.compile(r"(?:하(?=[가-힣])|한|할|함|해|했|합|된|되|될|됨|됐|됩|돼|시키|시킨|시켜|드리|드린|드립|드려|드렸|스러|스런|스럽|로운|로이|히|당한|당하|받은|받는|받을|없이|없는|있는|있음|있게|적|적인|적으)[가-힣]{0,8}$")
 _CORE = re.compile(r"(?:은|는|이|가|을|를|의|에|도|과|와|으로|인|된|한|하여|하는)$")
+_IS = re.compile(r"(?:이며|이고|이면|이나|이라|이라서|이라고|이라는|이므로|이지만|인데|인지|이었|였)$")
 SUFFIX = "서증장료금비율률액표권부과실팀처국원자인사별용형상중간후전내외일시분점측차적성화기물품건지란함증명제단관수"
 
 
@@ -63,6 +64,13 @@ def strictly_ordinary(word: str) -> bool:
     """Is it a dictionary word, with at most a basic particle attached? Used when there is a name cue nearby."""
     nouns = _data()[0]
     return word in nouns or any(word[:i] in nouns and _CORE.match(word, i) for i in range(2, len(word)))
+
+
+def noun_is(name: str, word: str) -> bool:
+    """Is the chunk word a dictionary word plus 'is', as in 대상이며, 대상이고 or 대상임? Names such as 이정임 also end in 임, so surnames and given names in real use are kept."""
+    if name_score(name) < 100 and any(word[:i] in _data()[0] and _IS.match(word, i) for i in range(2, len(word))):
+        return True
+    return len(name) == 3 and name[2] == "임" and name[:2] in _data()[0] and name_score(name) < 1
 
 
 def noun_like(name: str) -> bool:

@@ -220,6 +220,22 @@ _GENERAL = {
            re.compile(r"(?:up to|at least|at most|above|below|over|under|minimum|maximum|average|typical|from|exceed\w*|less than|more than|between|e\.g\.|example)[^\n.]{0,24}$", re.I)),
 }
 
+# Words that make a condition clearly part of a product description: (after the value, before it in the same sentence)
+_PRODUCT = {
+    "ko": (re.compile(r"\s*(?:점|등급|원|회|%)?\s*(?:이상|이하|미만|초과|이내)(?:인|이신|의)?\s*(?:(?:고객|회원|개인|직장인|근로자|사업자|신청자|분|자)\s?(?:님)?(?:들)?(?:을|를)?\s?(?:대상|전용|만(?![가-힣])|에게만|에\s?한[해하])|대상(?!자))"),
+           re.compile(r"(?<![가-힣])(?:이|해당|본|위|동|안내|추천)\s?(?:[가-힣]{2,6}\s?)?상품(?:은|의\s?(?:경우|대상|조건|한도))")),
+    "en": (re.compile(r"(?!)"),
+           re.compile(r"\bthis (?:\w+ )?(?:product|offer|scheme)\b|\b(?:customers|applicants|borrowers|anyone) (?:with|who have|whose|earning)\b", re.I)),
+}
+
+
+def _product_terms(lang: str, c: Context) -> bool:
+    """Is it a condition in a product description, in a sentence that names nobody? If unsure, the answer is no."""
+    after, before = _PRODUCT[lang]
+    if c.identity_in_sentence():
+        return False
+    return bool(after.match(c.after(30)) or before.search(c.text, c.sentence()[0], c.start))
+
 
 def fact(lang: str, reason: str) -> Check:
     """Check that a credit or health fact is about a specific person. General statements such as product terms are dropped."""
@@ -232,7 +248,7 @@ def fact(lang: str, reason: str) -> Check:
         linked = c.near_identity()
         # Also look at words between the label and the value, such as '최대' (up to) or 'above'.
         if after.match(c.after(14)) or before.search(c.text[max(0, m.start() - 24):c.start]):
-            return (False, f"{reason}, {general_note}") if linked else None
+            return (False, f"{reason}, {general_note}") if linked and not _product_terms(lang, c) else None
         return (True, f"{reason}, {linked_note}") if linked else (False, f"{reason}, {unlinked_note}")
     return check
 

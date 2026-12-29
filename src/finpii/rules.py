@@ -5,6 +5,8 @@ from bisect import bisect_right
 from dataclasses import dataclass
 from typing import Callable, Iterator, NamedTuple, Sequence
 
+_SENTENCE_END = re.compile(r"[.!?。](?=\s)|\n")
+
 
 class Match(NamedTuple):
     type: str
@@ -32,6 +34,18 @@ class Context:
         # identities do not overlap and are sorted, so the last one within the limit is the nearest.
         i = bisect_right(self.identities, (self.end + distance, float("inf")))
         return i > 0 and self.start <= self.identities[i - 1][1] + distance
+
+    def sentence(self) -> tuple[int, int]:
+        """Start and end of the sentence it is in. A new line also ends a sentence."""
+        first = max(0, self.start - 300)
+        start = max((m.end() for m in _SENTENCE_END.finditer(self.text, first, self.start)), default=first)
+        end = _SENTENCE_END.search(self.text, self.end, self.end + 300)
+        return start, end.start() if end else min(len(self.text), self.end + 300)
+
+    def identity_in_sentence(self) -> bool:
+        start, end = self.sentence()
+        i = bisect_right(self.identities, (end, -1))
+        return i > 0 and self.identities[i - 1][1] > start
 
 
 # returns (confirmed?, reason), or None if it is not personal data

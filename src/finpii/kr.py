@@ -3,8 +3,8 @@ from __future__ import annotations
 
 import re
 from .common import NUM_L as _NUM_L, NUM_R as _NUM_R
-from .common import always as _always, birth_check, common_rules, crypto_facts, digits as _digits, facts, luhn, valid_date as _valid_date
-from .korean import everyday, name_score, noun_like, ordinary, strictly_ordinary
+from .common import always as _always, birth_check, common_rules, crypto_facts, digits as _digits, fact, facts, luhn, valid_date as _valid_date
+from .korean import everyday, name_score, noun_is, noun_like, ordinary, strictly_ordinary
 from .rules import Check, Context, Rule
 from .tables import is_title
 
@@ -165,6 +165,11 @@ def _sure(name: str) -> bool:
     return not noun_like(name)
 
 
+def _statement(name: str, m: re.Match, c: Context) -> bool:
+    """Is it a statement such as '고객 대상이며' (is for customers)? What follows a name field ('성명은 …이며') is a name."""
+    return noun_is(name, _word(m, c)) and not re.search(r"(?:명|성\s?함|이\s?름)\s?(?:은|는|이|인)?\s{0,3}$", c.before(12))
+
+
 def _any_after_name_label(m: re.Match, c: Context):
     """A value written in a name field, as in '성명: ○○○'. Rare surnames and foreign names are accepted."""
     name = m.group("v")
@@ -177,7 +182,7 @@ def _any_after_name_label(m: re.Match, c: Context):
 
 def _rare_after_label(m: re.Match, c: Context):
     name = m.group("v")
-    if name in _NOT_NAMES or name[:2] in _NOT_NAMES or _LABEL_WORD.match(name) or not all(ch in _GIVEN for ch in name[1:3]) or everyday(name, _word(m, c), cue=True):
+    if name in _NOT_NAMES or name[:2] in _NOT_NAMES or _LABEL_WORD.match(name) or not all(ch in _GIVEN for ch in name[1:3]) or everyday(name, _word(m, c), cue=True) or _statement(name, m, c):
         return None
     return False, "사람을 가리키는 말 뒤의 드문 성씨"
 
@@ -197,7 +202,7 @@ def _person_label(m: re.Match, c: Context):
         return None
     if ":" in m.group("sep") or "|" in m.group("sep"):
         return True, "이름 항목의 값"
-    if _looks_like_name(name) and not everyday(name, _word(m, c), cue=True):
+    if _looks_like_name(name) and not everyday(name, _word(m, c), cue=True) and not _statement(name, m, c):
         return _sure(name), "사람을 가리키는 말 뒤의 이름"
     return None
 
@@ -248,6 +253,31 @@ def _person_bare(m: re.Match, c: Context):
 _UNIT = r"(?:조|억|천만|백만|만|천)"
 MONEY = rf"(?:₩\s*\d[\d,]{{0,18}}|(?:\d[\d,]{{0,18}}(?:\.\d{{1,4}})?\s?{_UNIT}\s?){{1,4}}(?:\d[\d,]{{0,8}}\s?)?원?|\d[\d,]{{0,18}}\s?원)"
 _GAP = r"[^\d\n.;:₩]{0,14}[:]?\s{0,3}(?:약\s?)?"
+# Periods in digits or in words: 2개월, 두 달, 석 달, 보름, 삼 개월, 수개월
+_PERIOD = (r"(?:(?:\d{1,4}|한|두|세|석|네|넉|다섯|여섯|일곱|여덟|아홉|열|열한|열두|몇|여러)\s?(?:달|주|개월|차례|번)|(?:일|이|삼|사|오|육|칠|팔|구|십|십일|십이|수)\s?개월"
+           r"|\d{1,4}\s?(?:회|일|건|년)|하루|이틀|사흘|나흘|닷새|열흘|보름|일주일|반년)")
+_OVERDUE_TERMS = re.compile(r"\s?(?:이\s?|가\s?)?(?:하면|되면|한다면|된다면|이면|시(?![가-힣])|발생\s?시|(?:할|될|한|된|하는|되는|발생할|발생한|했을|됐을|되었을)\s?(?:경우|때|시)|(?:중인?|한|된|하신)\s?(?:고객|회원|분|차주|사람|자)(?:들)?(?:은|는|도|께|에게|이라면))")
+_OVERDUE_NOT = re.compile(r"이?\s?아(?:니|닌|님|닙)|[가-힣]{0,2}던?\s?(?:적|일)[이은]?\s?없")
+
+
+def _overdue(bare: bool) -> Check:
+    """Overdue debt. bare means the text gives no period or amount, so it counts only when a person is identified nearby."""
+    reason = "연체·채무불이행 사실"
+    check = fact("ko", reason)
+
+    def run(m: re.Match, c: Context):
+        general = _OVERDUE_TERMS.match(c.text, m.start("v") + m.group("v").rfind("연체") + 2)
+        if general and (bare or not c.identity_in_sentence()):
+            return None
+        if bare:
+            if not c.near_identity(80) or _OVERDUE_NOT.match(c.after(18)):
+                return None
+            if not c.identity_in_sentence():
+                return False, f"{reason}, 가까이에 개인을 식별하는 정보가 있음"
+        return check(m, c)
+    return run
+
+
 def _facts(kind: str, reason: str, *patterns: str) -> list[Rule]:
     return facts("ko", kind, reason, *patterns)
 
@@ -331,8 +361,13 @@ RULES: tuple[Rule, ...] = (
     *_facts("LOAN", "대출·채무 금액", rf"{_LOAN}{_GAP}(?P<v>{MONEY})"),
     *_facts("DELINQUENCY", "연체·채무불이행 사실",
             rf"(?P<v>연체\s?(?:이력|횟수|일수|금액|금|기간)?\s?[:은는이가]?\s?(?:\d{{1,4}}\s?(?:회|일|개월|건|차례)|{MONEY}))",
-            r"(?P<v>\d{1,4}\s?(?:회|일|개월|건)\s?(?:이상\s)?연체)(?!\s?\d)",
             r"(?P<v>(?:신용불량자?|채무불이행자?|금융채무불이행자?|대위변제)(?:\s?(?:명부|정보))?\s?(?:등록|등재|해제|발생|이력))"),
+    *(Rule("DELINQUENCY", re.compile(p), _overdue(bare), 39 if bare else 40, needs_identity=True) for p, bare in (
+        (rf"(?<!\d)(?:(?<![가-힣])|(?=\d))(?P<v>{_PERIOD}\s?(?:째|간|동안|이상|넘게|정도|가량)?\s?(?:(?:대출금?|이자|원리금|원금|카드\s?대금|카드값|할부금|납입금|상환)(?:을|를|이|가)?\s?)?연체)(?!\s?\d)", False),
+        (rf"(?P<v>연체(?:한\s?지|된\s?지|\s?(?:기간|일수|횟수))?\s?[:은는이가]?\s?(?:약\s?|벌써\s?)?{_PERIOD})(?![가-힣]*\s?연체)", False),
+        (r"(?<![무비])(?P<v>연체\s?(?:중(?=인|이|임|입|으로|에|[^가-힣]|$)(?!\s?여부)|상태(?!\s?(?:여부|확인|조회|변경))|자(?=입니다|이며|이고|임|로\s?(?:등록|분류))|(?:이력|기록|사실|내역)(?=[이가은]?\s?(?:있|존재|확인됨|확인되었))))", True),
+        (r"(?<![무비])(?P<v>연체)(?=\s?(?:했(?!을)|하였(?!을)|하고\s?있|해\s?왔|됐(?!을)|되었(?!을)|되어\s?있|돼\s?있|된\s?상태|한\s?상태|[가이]?\s?발생(?:했|하였|함|하여)))", True),
+    )),
     *_facts("INCOME", "소득 금액", rf"(?:연\s?소득|월\s?소득|소득\s?(?:금액|총액)?|연봉|월급|급여|월\s?수입|연\s?수입){_GAP}(?P<v>{MONEY})"),
     *_facts("ASSET", "재산·금융자산 금액",
             rf"(?:평가\s?(?:금액|액)|예수금|(?:예금|적금|계좌|통장|펀드|주식)\s?(?:잔액|잔고|평가액)|잔고|총\s?자산|순자산|재산\s?(?:총액|가액)?|보유\s?자산){_GAP}(?P<v>{MONEY})"),

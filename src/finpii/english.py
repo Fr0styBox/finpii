@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import re
 
-from .common import SEP, always, common_rules, crypto_facts, digits, facts, valid_date
+from .common import SEP, always, common_rules, crypto_facts, digits, fact, facts, valid_date
 from .names import LINK, WORD, NameRule, _lists
 from .rules import Check, Context, Rule
 
@@ -22,6 +22,32 @@ _NOT_NAME = re.compile(
 
 _PLACE = re.compile(r"\b(?:Avenue|Lane|Drive|Square|Park|Hill|House|University|College|School|Hospital|Airport|Station|Church|Group|Holdings|Partners|Associates|Foundation|"
                     r"Trust|Fund|Corp|Corporation|Act|Agreement|Report|Award|Day|Bridge|Court|Hotel|City|County|Island|River)\b")
+
+
+_COUNT = r"(?:\d{1,3}|a|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|(?:a )?few|a couple of|several)"
+_POSSESSIVE = r"(?:my|his|her|their)"
+_SUBJECT = re.compile(rf"(?:(?:^|[\s(\"'])(?:I|she|he|(?:the|this|our) (?:customer|client|borrower|tenant|applicant|member|debtor|account ?holder))|(?:(?:customer|client|borrower|tenant|applicant|member) )?(?P<name>(?-i:(?!(?:Customer|Client|Borrower|Tenant|Applicant|Member) ){NAME})))(?:,[^,.\n]{{1,40}},)? $", re.I)
+_CONDITIONAL = re.compile(r"\b(?:if|when|whenever|where|unless|should|once|in case|anyone|customers|borrowers|tenants) (?:[\w']+ ){0,5}$", re.I)
+
+
+def _counted(m: re.Match, c: Context):
+    """A period or number of payments written in words. 'If you missed a payment' is a general statement."""
+    if _CONDITIONAL.search(c.before(80)) and not c.identity_in_sentence():
+        return None
+    return fact("en", "arrears or default")(m, c)
+
+
+def _in_arrears(m: re.Match, c: Context):
+    """'is in arrears' with no period or amount. It counts only when the subject is a person or someone is identified in the sentence."""
+    before = c.text[max(0, m.start() - 120):m.start()].rsplit("\n", 1)[-1]
+    if _CONDITIONAL.search(before) or re.match(r"[^.\n]{0,20}\?", c.after(24)):
+        return None
+    if c.identity_in_sentence():
+        return True, "arrears or default, a person is identified nearby"
+    subject = _SUBJECT.search(before)
+    if not subject or subject["name"] and (_NOT_NAME.search(subject["name"]) or TITLE_WORDS.search(subject["name"])):
+        return None
+    return False, "arrears or default, unclear whose information this is"
 
 
 def person(reason: str, confirmed: bool = True) -> Check:
@@ -216,10 +242,16 @@ def english_rules(currency: str, plain_number: str) -> tuple[Rule, ...]:
         *f("LOAN", "loan or debt amount",
            rf"(?:mortgage|(?:home|personal|car|student|renovation|business) loan|loan|overdraft|outstanding (?:balance|debt|amount)|debts?|owes?|card balance){_GAP}(?P<v>{money})"),
         *f("DELINQUENCY", "arrears or default",
-           r"(?P<v>\d{1,3} (?:days|months|weeks) (?:overdue|past due|late|in arrears))",
-           r"(?P<v>missed \d{1,2} (?:\w+ )?(?:re)?payments?)",
+           r"(?P<v>\d{1,3} (?:days?|months?|weeks?) (?:overdue|past due|late|in arrears))",
            rf"arrears{_GAP}(?P<v>{money})",
            r"(?P<v>charged off|sent to collections|in foreclosure|defaulted on (?:\w+ ){0,3}(?:loan|mortgage|payment|card|debt)|county court judge?ment|\bCCJs?\b)"),
+        *(Rule("DELINQUENCY", re.compile(p, re.I), _counted, 40, needs_identity=True) for p in (
+           rf"(?<![\w.,-])(?P<v>{_COUNT} (?:days?|months?|weeks?|(?:\w+ )?(?:re)?payments?) (?:overdue|past due|in arrears|behind(?= (?:on|with) )|late(?= (?:on|with) )))(?![\w-])",
+           rf"(?<![\w-])(?P<v>missed (?:\d{{1,2}}|{_COUNT}) (?:\w+ )?(?:re)?payments?)",
+        )),
+        Rule("DELINQUENCY", re.compile(
+            rf"(?<![\w-])(?:am|is|was|are|were|(?:has|have|had) (?:been|fallen)|remains?|fell|went)(?: (?:now|currently|still|already|again|also|seriously|further))?"
+            rf" (?P<v>in arrears|into arrears|(?:past due|behind|overdue) (?:on|with) {_POSSESSIVE} (?:\w+ ){{0,2}}(?:loan|mortgage|rent|payments?|repayments?|card|bills?|account))(?![\w-])", re.I), _in_arrears, 39, needs_identity=True),
         *f("INCOME", "income amount",
            rf"(?:salary|(?:annual|monthly|gross|net|household|yearly) (?:income|pay|salary)|income|wages?|bonus|take-home pay|commission){_GAP}(?P<v>{money})"),
         *f("ASSET", "asset or balance amount",
