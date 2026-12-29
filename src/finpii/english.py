@@ -1,4 +1,4 @@
-"""영어 문서에 공통으로 쓰는 규칙. 싱가포르, 영국, 미국 규칙이 함께 쓴다."""
+"""Rules for English documents, shared by Singapore, the UK and the US."""
 from __future__ import annotations
 
 import re
@@ -11,7 +11,7 @@ _WORD, _LINK = WORD, LINK
 NAME = rf"(?:{_WORD}|[A-Z]\.)(?:[ ](?:{_LINK}[ ])?(?:{_WORD}|[A-Z]\.)){{1,4}}"
 _CAPS_NAME = r"[A-Z][A-ZÀ-ÖØ-Þ'-]{1,30}(?:[ ](?:(?:BIN|BINTE|S/O|D/O)[ ])?[A-Z][A-ZÀ-ÖØ-Þ'-]{0,30}){1,4}"
 
-# 'Carter, John A.' 처럼 성을 먼저 쓰는 형식. 이름 칸에서만 쓴다.
+# Surname first, as in 'Carter, John A.'. Used in name fields only.
 _LAST_FIRST = rf"(?:{_WORD}(?:[ ]{_WORD})?,[ ]?{_WORD}|[A-ZÀ-ÖØ-Þ][A-ZÀ-ÖØ-Þ'-]{{1,30}}(?:[ ][A-ZÀ-ÖØ-Þ'-]{{2,30}})?,[ ]?[A-ZÀ-ÖØ-Þ][A-ZÀ-ÖØ-Þ'-]{{1,30}})(?:[ ][A-Z]\b\.?)?"
 
 _NOT_NAME = re.compile(
@@ -38,7 +38,7 @@ def _last_first(m: re.Match, c: Context):
     return first.split()[0].capitalize() in common, "labelled as a name, surname first"
 
 
-# 표지가 없어도 이름일 가능성을 알려 주는 흔한 이름과 싱가포르 화교 성씨. 의심으로만 쓴다.
+# Common first names and Singapore Chinese surnames that hint at a name without a label. Only ever suspected.
 _FIRST = frozenset("""James John Robert Michael William David Richard Joseph Thomas Charles Christopher Daniel Matthew Anthony Mark Donald Steven Paul Andrew 
 Joshua Kenneth Kevin Brian George Timothy Ronald Edward Jason Jeffrey Ryan Jacob Gary Nicholas Eric Jonathan Stephen Larry Justin Scott 
 Brandon Benjamin Samuel Gregory Alexander Patrick Frank Raymond Jack Dennis Jerry Tyler Aaron Jose Adam Nathan Henry Peter Zachary Kyle Noah 
@@ -57,7 +57,7 @@ Jean Pierre Michel Philippe Nicolas Alain Jacques Marcel Claude Isabelle Nathali
 _SURNAME_FIRST = frozenset("Tan Lim Lee Ng Ong Wong Goh Chua Chan Koh Teo Ang Yeo Tay Ho Low Toh Sim Chong Chia Seah Quek Heng Cheong Foo Leong Neo Poh Soh Phua Wee".split())
 
 
-# 이름 사이에 끼거나 앞뒤에 붙는, 이름이 아닌 낱말. 문장 첫머리의 낱말과 제목, 회사 이름에 흔한 말을 담는다.
+# Words next to or inside a run of capitalised words that are not names: sentence openers, titles, company words.
 TITLE_WORDS = re.compile(r"\b(?:" + "|".join("""
 A An And Any Are As At Be But By Can Do For From Has Have How If In Is It Its May More New No Of On Or Per Shall So Some Such Than That These They This Those To Under Up Upon We What When Where Which While Who Will With You
 Access Act Action Activity Additional Advanced Advisor Advisory Agency Agreement Amount Analysis Analytics Annual Application Approval Article Asset Assets Audit Authority Authorization Automated Average
@@ -84,7 +84,7 @@ def _birth(m: re.Match, c: Context):
     month = MONTHS[g["mon"][:3].lower()] if g.get("mon") else int(g["m"])
     y, day = int(g["y"]), int(g["d"])
     if not g.get("mon") and month > 12 >= day:
-        month, day = day, month  # 미국식 월/일
+        month, day = day, month  # US month/day order
     years = (y,) if y > 99 else (1900 + y, 2000 + y)
     if any(valid_date(v, month, day) for v in years):
         return True, "labelled as a date of birth"
@@ -107,15 +107,15 @@ def _loose_phone(reason: str) -> Check:
     def check(m: re.Match, c: Context):
         v = m.group("v")
         if re.fullmatch(r"\d{4}-\d{2}-\d{2}.*|\d{1,2}[-.]\d{1,2}[-.]\d{4}|\d{1,3}(?:\.\d{1,3}){3}", v):
-            return None  # 날짜나 IP 주소
+            return None  # a date or an IP address
         if re.match(r"(?:1|\+1)?(?:800|833|844|855|866|877|888|900)\d{7}$|(?:44|0)?0?(?:800|808|3\d\d|84\d|87\d)\d{6,7}$", re.sub(r"[^\d+]", "", v)):
-            return None  # 회사 대표번호
+            return None  # company switchboard numbers
         return False, reason
     return check
 
 
 def _street(m: re.Match, c: Context):
-    """거리 이름. 번지가 있거나, 뒤가 거리로만 쓰는 말이고 앞에 장소를 나타내는 말이 있을 때만 본다."""
+    """Street names. Needs a house number, or a street-only word with a word for a place before it."""
     if m.group("n") or m.group("m"):
         first = re.sub(r"^\d+[A-Z]?,?\s", "", m.group())
         return None if re.match(r"(?:Section|Article|Chapter|Figure|Table|The)\b", first) or m.group("n") and re.match(r"(?:19|20)\d\d$", m.group("n")) else (False, "street name with a house number")
@@ -125,7 +125,7 @@ def _street(m: re.Match, c: Context):
 
 
 def english_rules(currency: str, plain_number: str) -> tuple[Rule, ...]:
-    """currency: 통화 기호나 코드의 정규식, plain_number: 뒤에 붙는 통화 코드."""
+    """currency: pattern for currency signs and codes. plain_number: currency codes that follow the amount."""
     unit = r"(?:\s?(?:k|m|bn|thousand|million|billion)\b)?"
     money = rf"(?:(?:{currency})\s?\d[\d,]{{0,18}}(?:\.\d{{1,2}})?{unit}|\d[\d,]{{0,18}}(?:\.\d{{1,2}})?{unit}\s?(?:{plain_number}))"
 
@@ -158,7 +158,7 @@ def english_rules(currency: str, plain_number: str) -> tuple[Rule, ...]:
             rf"(?i:(?<![A-Za-z])(?:(?:requesting |authori[sz]ed )?user|(?:submitted|prepared|approved|reviewed|signed|authori[sz]ed|written|requested) by|representative|manager|director|supervisor|author|"
             rf"co-?borrower|spouse|witness|participant|member|agent|doctor|physician|nominee|trustee|executor|driver|traveller|traveler|passenger|emergency contact)[\"'*]{{0,3}}\s?[:=][*\"'\s]{{0,6}})"
             rf"(?P<v>{NAME}|{_CAPS_NAME})(?![A-Za-z])"), person("labelled as a person"), 51),
-        # 회사 이름이 올 때도 많은 항목이라 의심으로만 둔다.
+        # These fields often hold a company name, so they are only suspected.
         Rule("PERSON", re.compile(
             rf"(?i:(?<![A-Za-z])(?:supplier|consignee|shipper|consignor|seller|buyer|lender|vendor|from|to|cc|contact|party|owner|receiver|debtor|creditor|notify party)[\"'*]{{0,3}}\s?[:=][*\"'\s]{{0,6}})"
             rf"(?P<v>{NAME})(?![A-Za-z])"), person("labelled as a person or company", False), 30),
@@ -169,7 +169,7 @@ def english_rules(currency: str, plain_number: str) -> tuple[Rule, ...]:
         Rule("PERSON", re.compile(rf"(?i:(?:regards|sincerely|faithfully|thank you|thanks|respectfully|cheers|truly),?)[ \t]*\n\s{{0,4}}(?P<v>{NAME})(?=[ \t]*(?:\n|$))"), person("name in a signature"), 50),
         NameRule(_FIRST, _SURNAME_FIRST, (TITLE_WORDS, _PLACE, _NOT_NAME)),
 
-        # 라벨은 분명하지만 그 나라 형식과 다른 전화번호. 외국 번호나 잘못 적은 번호일 수 있다.
+        # Phone numbers with a clear label but not in this country's format: foreign or mistyped numbers.
         Rule("PHONE", re.compile(rf"(?i:(?<![A-Za-z])(?:tele?phone|phone|mobile|cell|tel|fax|whatsapp|hotline|call(?:ing)?|text(?:ing)?|dial(?:ling|ing)?|ring|contact|reach(?:ed)?)(?![A-Za-z])[^\d\n+(@]{{0,24}})(?P<v>{_PHONE_SHAPE})(?![\w@]|[-.]\d)"),
              _loose_phone("labelled as a phone number"), 12),
         Rule("PHONE", re.compile(rf"(?<![\w+.-])(?P<v>\+(?!0|\d+\.00(?!\d)){_PHONE_SHAPE})(?![\w@]|[-.]\d)"), _loose_phone("international phone number"), 12),
@@ -238,7 +238,7 @@ def english_rules(currency: str, plain_number: str) -> tuple[Rule, ...]:
 
 
 def labelled(pattern: str, chars: int = 30):
-    """앞쪽 chars 글자 안에 항목 이름이 있는지 보는 함수를 만든다."""
+    """Build a check for whether one of these labels appears within the previous chars characters."""
     compiled = re.compile(pattern, re.I)
     return lambda c: compiled.search(c.before(chars))
 

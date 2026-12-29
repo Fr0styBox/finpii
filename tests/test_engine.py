@@ -52,7 +52,7 @@ def test_policy_override_and_file(tmp_path):
 
 
 def test_bad_policy_is_rejected():
-    with pytest.raises(ValueError, match="등급"):
+    with pytest.raises(ValueError, match="level"):
         Policy.builtin().override({"IP": {"level": 4}})
     with pytest.raises(ValueError, match="basis|label"):
         Policy({"id": "x", "types": {"IP": {"level": 1}}})
@@ -84,7 +84,7 @@ def test_hostile_input_finishes_quickly(text, country):
 def test_every_policy_covers_its_rules_and_explains_levels(country):
     s = Scanner(country)
     used = {r.type for r in Scanner(country, thorough=True).rules}
-    assert used == set(s.policy.types)  # 규칙 없는 유형도, 등급 없는 규칙도 없다
+    assert used == set(s.policy.types)  # no type without a rule, and no rule without a level
     assert s.policy.data["country"] == country and s.policy.data["sources"]
     assert all(t["basis"] for t in s.policy.types.values() if t["grounds"] == "listed")
 
@@ -96,7 +96,7 @@ def test_time_grows_linearly_with_many_items():
         assert len(scan(text).entities) == 4 * n
         return time.process_time() - began
     took(100)
-    assert took(8000) < took(1000) * 24  # 선형이면 약 8배, 제곱이면 약 64배
+    assert took(8000) < took(1000) * 24  # about 8 times if linear, about 64 times if quadratic
 
 
 def test_country_names():
@@ -127,7 +127,7 @@ def test_cli(tmp_path, capsys):
     f.write_text(DOC, encoding="utf-8")
     assert main([str(f), "--fail-on", "1"]) == 1
     out = capsys.readouterr().out
-    assert "문서 등급: 1등급" in out and "김민수" not in out
+    assert "Document level: 1 " in out and "김민수" not in out
     assert main([str(f), "--redact"]) == 0
     assert "[이름]" in capsys.readouterr().out
     assert main([str(f), "--json"]) == 0

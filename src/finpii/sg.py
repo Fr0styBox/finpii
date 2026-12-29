@@ -1,4 +1,4 @@
-"""싱가포르 규칙 묶음."""
+"""Rules for Singapore."""
 from __future__ import annotations
 
 import re
@@ -9,7 +9,7 @@ from .rules import Context, Rule
 
 
 def nric_checksum(s: str) -> bool:
-    """NRIC/FIN 검증 문자. 공식 문서가 아니라 널리 알려진 계산법이며, M은 공개 구현을 따랐다."""
+    """NRIC/FIN check letter. A widely known method, not an official document; M follows public implementations."""
     s = s.upper()
     r = ({"S": 0, "T": 4, "F": 0, "G": 4, "M": 3}[s[0]] + sum(int(c) * w for c, w in zip(s[1:8], (2, 7, 6, 5, 4, 3, 2)))) % 11
     table = "JZIHGFEDCBA" if s[0] in "ST" else "XWUTRQPNJLK" if s[0] == "M" else "XWUTRQPNMLK"
@@ -17,7 +17,7 @@ def nric_checksum(s: str) -> bool:
 
 
 def uen_checksum(s: str) -> bool:
-    """기업 식별번호(UEN) 검증 문자. python-stdnum에 공개된 계산법."""
+    """Check letter of a business number (UEN), as published in python-stdnum."""
     if len(s) == 9:
         return s[8] == "XMKECAWLJDB"[sum(int(c) * w for c, w in zip(s, (10, 4, 9, 3, 8, 2, 7, 1))) % 11]
     if s[0].isdigit():

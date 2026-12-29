@@ -1,4 +1,4 @@
-"""한국 규칙 묶음."""
+"""Rules for South Korea."""
 from __future__ import annotations
 
 import re
@@ -9,7 +9,7 @@ from .rules import Check, Context, Rule
 from .tables import is_title
 
 
-# ── 검증값 ──────────────────────────────────────────────
+# ── Check digits ────────────────────────────────────────
 
 def rrn_checksum(d: str, foreign: bool = False) -> bool:
     total = sum(int(c) * w for c, w in zip(d, (2, 3, 4, 5, 6, 7, 8, 9, 2, 3, 4, 5)))
@@ -22,7 +22,7 @@ def business_checksum(d: str) -> bool:
     return (10 - total % 10) % 10 == int(d[9])
 
 
-# ── 번호 ────────────────────────────────────────────────
+# ── Numbers ─────────────────────────────────────────────
 
 def _resident(foreign: bool) -> Check:
     def check(m: re.Match, c: Context):
@@ -33,7 +33,7 @@ def _resident(foreign: bool) -> Check:
         century = {9: 1800, 0: 1800, 1: 1900, 2: 1900, 5: 1900, 6: 1900}.get(g, 2000)
         keyword = re.search(r"주민|외국인\s*등록|등록번호|신분", c.before(25))
         if not _valid_date(century + int(d[:2]), int(d[2:4]), int(d[4:6])):
-            # 라벨이 있으면 오타나 잘못 적힌 번호일 수 있어 버리지 않는다.
+            # With a label this may be a typo or a wrongly written number, so keep it.
             if _valid_date(1904, int(d[2:4]), int(d[4:6])) and (keyword or "-" in m.group()):
                 return bool(keyword), "주민·외국인등록번호 형식이지만 생년과 성별자리가 맞지 않음"
             return None
@@ -41,7 +41,7 @@ def _resident(foreign: bool) -> Check:
             return False, "뒷자리 일부가 가려진 형식"
         if rrn_checksum(d, foreign):
             return True, "날짜와 검증번호가 맞음"
-        # 2020년 10월 이후 부여된 번호는 뒷자리가 임의 번호라 검증번호가 맞지 않을 수 있다.
+        # Numbers issued since October 2020 have random last digits, so the check digit may not match.
         if "-" in m.group() or keyword:
             return True, "날짜와 형식이 맞음 (검증번호는 불일치)"
         return False, "날짜는 맞지만 검증번호가 불일치"
@@ -59,9 +59,9 @@ def _account(m: re.Match, c: Context):
     if not 10 <= len(d) <= 16:
         return None
     if re.fullmatch(r"\d{6}-\d{7}", raw) and _valid_date(1904, int(d[2:4]), int(d[4:6])):
-        return None  # 주민·외국인·법인등록번호 형식
+        return None  # resident, foreigner and corporate registration number formats
     if re.fullmatch(r"[2-69]\d{3}([ -])\d{4}\1\d{4}\1\d{4}", raw):
-        return None  # 카드번호 형식
+        return None  # card number format
     if _ACCOUNT_WORD.search(c.before(30)) or re.match(rf"\s*(?:번)?\s*\(?\s*(?:계좌|통장|{_BANK})", c.after(15), re.I):
         return True, "계좌 문맥의 번호"
     if raw.count("-") >= 2:
@@ -103,7 +103,7 @@ def _road(m: re.Match, c: Context):
     return None
 
 
-# ── 이름 ────────────────────────────────────────────────
+# ── Names ───────────────────────────────────────────────
 
 _SURNAMES = ("김이박최정강조윤장임한오서신권황안송류전홍고문양손배백허유남심노하곽성차주우구민진지엄채원천방공"
              "현함변염여추도소석선설마길연위표명기반왕금옥육인맹제모탁국어은편용예경봉사부가복태목형피두감음빈동온호범"
@@ -115,7 +115,7 @@ _GIVEN = set("가강건겸경계고관광교구국권규균근금기길나난남
              "바박반배백범벽별병보복봉부비빈사산상새서석선설섭성세소솔송수숙순슬승시식신실심아안애양언여연열영예오옥온완요용우욱운웅원"
              "월위유윤율은을음의이익인일임자잔장재전정제조종주준중지진찬창채천철청초춘충치칠탁태택하학한해향허헌혁현형혜호홍화환"
              "황효후훈휘흠희")
-# 성씨로 시작하고 이름처럼 보이지만 이름이 아닌 말
+# words that start with a surname and look like names but are not
 _NOT_NAMES = set("""
 이용 이용자 이용료 이용권 이자 이자율 이자액 이체 이체일 이체액 이력 이메일 이전 이후 이상 이하 이내 이번 이번달 이름 이의 이동 이미 이유 이사 이사회 이벤트
 정보 정보의 정상 정산 정산일 정기 정지 정책 정정 정확 정확한 정당 정도 정부 정식 주소 주소지 주민 주문 주문자 주식 주택 주요 주의 주거 주거지 주주 주관
@@ -150,23 +150,23 @@ def _looks_like_name(name: str) -> bool:
     return all(c in _GIVEN for c in given)
 
 
-# 줄 맨 앞에서 콜론이 붙는 항목 이름. 사람 이름이 아니다.
+# Labels at the start of a line, followed by a colon. Not names.
 _LABEL_WORD = re.compile(rf"(?:{_PERSON_LABEL}|.*(?:일자|일시|날짜|시간|장소|내용|제목|번호|시설명|회사명|기관명|상품명|부서|직위|직책|소속|금액|비고|사유|목적|기간|구분|유형|상태|결과|항목|서류|안내|요청|주소|이메일)|.*(?:장|자|원|객|인|회|품|설|사|병|계|법|서|문|주|업|점)명)$")
 _INSTITUTION_IN = re.compile(r"(?:신청|임차|임대|상속|대리|보증|매도|매수|의뢰|수취|명의|발신|수신|고용|청구|송금|수하|위임|수임|채무|채권|외국|한국|장애|관리|고소|법|본|개|지|증)인$")
 
 
 def _word(m: re.Match, c: Context) -> str:
-    """후보가 들어 있는, 띄어쓰기로 나뉜 한글 마디."""
+    """The space-separated Korean chunk that contains the candidate."""
     return m.group("v") + re.match(r"[가-힣]{0,12}", c.after(12)).group()
 
 
 def _sure(name: str) -> bool:
-    """표지가 있어도 일상어로 풀이되는 드문 이름은 확정하지 않고 의심으로 남긴다."""
+    """A rare name that can also be read as an ordinary word stays suspected, even with a cue."""
     return not noun_like(name)
 
 
 def _any_after_name_label(m: re.Match, c: Context):
-    """'성명: ○○○'처럼 이름 칸에 적힌 값. 드문 성씨와 외국인 이름도 받는다."""
+    """A value written in a name field, as in '성명: ○○○'. Rare surnames and foreign names are accepted."""
     name = m.group("v")
     if name in _NOT_NAMES or _LABEL_WORD.match(name) or is_title(name) or name in ("미정", "없음", "해당없음", "미상", "본인", "동일", "비공개", "확인", "필수"):
         return None
@@ -214,7 +214,7 @@ def _person_title(m: re.Match, c: Context):
 
 
 def _person_any(m: re.Match, c: Context):
-    # 목록에 없는 성씨나 외국인 이름. 확정하지 않는다.
+    # Surnames not on the list and foreign names. Never confirmed.
     name = m.group("v")
     if name[:2] in _NOT_NAMES or name in _NOT_NAMES or _INSTITUTION_IN.search(name) or re.search(rf"(?:{_TITLE}|자|사|원|장|머|버|주)$", name) or everyday(name, name, cue=True):
         return None
@@ -233,7 +233,7 @@ def _person_adjacent(m: re.Match, c: Context):
 
 
 def _person_bare(m: re.Match, c: Context):
-    """앞뒤에 아무 표지가 없는 이름. 흔한 성씨와 흔한 이름의 조합이고 일상어로 풀이되지 않아야 한다."""
+    """A name with no cue around it. It must be a common surname with a common given name, and not readable as an ordinary word."""
     name = m.group("v")
     if name[0] not in _COMMON or not _looks_like_name(name) or name in _NOT_NAMES:
         return None
@@ -243,7 +243,7 @@ def _person_bare(m: re.Match, c: Context):
     return False, "이름과 비슷한 낱말"
 
 
-# ── 신용·건강 정보 ──────────────────────────────────────
+# ── Credit and health facts ─────────────────────────────
 
 _UNIT = r"(?:조|억|천만|백만|만|천)"
 MONEY = rf"(?:₩\s*\d[\d,]{{0,18}}|(?:\d[\d,]{{0,18}}(?:\.\d{{1,4}})?\s?{_UNIT}\s?){{1,4}}(?:\d[\d,]{{0,8}}\s?)?원?|\d[\d,]{{0,18}}\s?원)"
@@ -275,7 +275,7 @@ RULES: tuple[Rule, ...] = (
         rf"[)\-. ]{{0,2}}\d{{3,4}}[\-. ]?\d{{4}}{_NUM_R}"), _always("전화번호 형식"), 80),
     Rule("BUSINESS_NO", re.compile(rf"{_NUM_L}(?:\d{{3}}-\d{{2}}-\d{{5}}|\d{{10}}|\d{{6}}-?\d{{7}}){_NUM_R}"), _business, 88),
     Rule("ACCOUNT", re.compile(rf"{_NUM_L}(?:\d{{2,6}}(?:-\d{{1,8}}){{1,4}}|\d{{10,16}}){_NUM_R}"), _account, 55),
-    # 띄어 쓴 계좌번호는 은행 이름이나 '계좌'가 바로 붙어 있을 때만 본다.
+    # Account numbers written with spaces count only right next to a bank name or '계좌' (account).
     Rule("ACCOUNT", re.compile(
         rf"(?:(?:{_BANK})(?:은행|뱅크|뱅킹|증권)?|계좌(?:번호)?)(?:은|는)?\s?[:]?\s?(?P<v>\d{{2,6}}(?:[ -]\d{{2,8}}){{2,4}}){_NUM_R}", re.I), _account, 56),
     Rule("ACCOUNT", re.compile(rf"{_NUM_L}(?P<v>\d{{2,6}}(?:[ -]\d{{2,8}}){{2,4}})(?=\s?(?:{_BANK}))", re.I), _account, 56),

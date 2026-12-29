@@ -1,4 +1,4 @@
-"""미국. 전화번호는 가상 번호로 쓰는 555-01xx, 나머지는 문서의 예시나 지어낸 값이다."""
+"""United States. Phone numbers are fictional 555-01xx ones; the rest are documentation examples or made up."""
 import pytest
 
 import finpii
@@ -21,7 +21,7 @@ def found(text):
     ("SSN: ***-**-9999", {("SSN", "***-**-9999"): "suspected"}),
     ("Last four of your SSN: 9999", {("SSN", "9999"): "suspected"}),
     ("ITIN 912-70-1234", {("ITIN", "912-70-1234"): "confirmed"}),
-    ("912-89-1234", {}),  # ITIN에 쓰지 않는 범위
+    ("912-89-1234", {}),  # range not used for ITINs
     ("Driver's license number: D1234567", {("DRIVER_LICENSE", "D1234567"): "confirmed"}),
     ("Passport No. 123456789", {("PASSPORT", "123456789"): "confirmed"}),
     ("Medicare 1EG4-TE5-MK73", {("HEALTH_ID", "1EG4-TE5-MK73"): "confirmed"}),

@@ -1,4 +1,4 @@
-"""영어 사람 이름을 이름 목록과 문맥으로 찾는다. 결과는 모두 '의심'이다."""
+"""Find English personal names from name lists and context. Results are always suspected."""
 from __future__ import annotations
 
 import re
@@ -13,7 +13,7 @@ WORD = rf"(?:(?:O['’]|D['’]|Mc|Mac)?[{UP}][{LOW}]+)(?:['’-](?:O['’]|Mc|M
 LINK = r"(?:bin|binte|bte|binti|s/o|d/o|a/l|a/p|de la|de|del|della|di|da|du|van der|van den|van|von|der|la|le|al|y)"
 _RUN = re.compile(rf"(?<![\w@#$%&/\\'’-])(?:{WORD}|[{UP}]{{2,20}}|[A-Z]\.?)(?:[ ](?:{LINK}[ ])?(?:{WORD}|[{UP}]{{2,20}}|[A-Z]\.?(?![\w]))){{0,7}}(?![\w@/\\&-])")
 
-# 이름이기도 하지만 다른 뜻으로 더 자주 쓰는 낱말. 하나만 있을 때와 문장 첫머리에서는 이름으로 보지 않는다.
+# Names that more often mean something else. Not treated as a name when alone or at the start of a sentence.
 _AMBIGUOUS = frozenset("""Ai Aide Alpha An Ana Angel Angle April Ara Art August Aura Aurora Autumn Bailey Bari Barton Beau Bee Bell Berry Bethel Beta Bill Birdie Blanch Blossom Bo Bong Booker Brad Brain Brandy Brook Buck Bud Buddy Bunny Buster 
 Candy Caprice Carry Carter Chance Chang Charity Chase Chastity Cherish Cherry Chester Chi China Chin Christian Clay Clement Cliff Cole Conception Coral Coy Crystal Dale Dallas Dawn Dean Dee Dell Delta Desire Destiny Diamond Dick Dimple Dixie Do Dolly Don Dong Dot Dung Dusty 
 Earl Earnest Easter Ebony Echo Else Emerald Era Eve Fairy Faith Fawn Fern Fe Florence Forest Foster Frank Franklin Freeman Gale Garland Garnet Gay Gene Genesis Geneva German Ginger Glory Golden Grace Grant Guy Ha Harmony Harley Hazel Heath Heather Holly Honey Hong Hope Houston Hue Hung Hyacinth In Iris Israel Ivory Ivy 
@@ -22,13 +22,13 @@ Na Nam Noble Nova Nu Olive Omega Opal Orlando Page Palma Palmer Pandora Pansy Pa
 Ta Tai Tam Tan Temple Tequila Terra Tiffany Tiny Toi Trinity Troy Tu Tula Un Unity Val Valencia Valentine Van Velvet Vera Victoria Viola Violet Virginia Vita Viva Wade Walker Wan Ward Warner Warren Washington Water Will Willow Windy Winter Wood Yang Yen Yon Young Zion Asia Africa America Austin Boston Brooklyn Carolina Charlotte Chelsea Cheyenne Dakota Denver Georgia Germany Holland India Jamaica Kenya Kingston Marketta Montana Mercedes Porsha Lexus Tennessee Trinidad Vienna Wilmington 
 Arlington Burton Clinton Columbus Dayton Denton Douglas Elton Evan Everett Fletcher Hilton Hollis Homer Lamont Lenox Lowell Marion Marshall Milton Newton Norfolk Oxford Preston Quincy Sherman Shelby Sutton Vernon Weldon Ok Le La Al El De Lu Su Shin Son Era Leo Max Rex Ace Star Page Sha Er Contessa Echo Fallon Lakeside Sheridan""".split())
 
-# 이름 앞에 오는 말
+# what comes before a name
 _BEFORE = re.compile(
     r"(?:(?:\b(?:(?:signed|approved|reviewed|prepared|submitted|written|led|managed|supervised|authored|curated|hosted|presented|completed|conducted|requested|represented|authori[sz]ed|owned|handled|created|verified|issued|assigned|granted|belong(?:s|ing)|registered|known|named|called|introduc\w+) (?:by|to|as)|"
     r"named|resident|students?|patients?|participants?|applicants?|clients?|customers?|employees?|owner|manager|coordinator|analyst|director|supervisor|leader|volunteers?|guests?|members?|users?|speaker|mentor|instructor|agent|advisor|adviser|"
     r"tenant|borrower|driver|colleague|attorney|nurse|teacher|parent|spouse|wife|husband|son|daughter|brother|sister|friend|witness|like|such as|including|hello|hi|hey|dear|thanks|regards|sincerely|contact(?:ing)?|between|I|I['’]m|am|name(?: is)?)|(?:regards|sincerely|cheers|thanks|you|truly))[,:]?\s{1,3}|"
     r"\bI, )[\"“'*]{0,3}$", re.I)
-# 이름 뒤에 오는 말
+# what comes after a name
 _AFTER = re.compile(
     r"(?:['’]s (?:SSN|social|date of birth|DOB|phone|email|e-mail|address|account|passport|name|record|application|profile|medical|password|PIN|age|employ|health|card|contact|home|residence|identity|information|personal)|"
     r",? (?:who|whose|a resident|aged?|born|resid(?:es|ing|ent)|lives|living|can be (?:reached|contacted)|said|says|notes|noted|wrote|writes|signed|reports?|reported|replies|replied|asked|asks|works|worked|identifies|agrees|hereby|\d{2} years)\b|"
@@ -44,10 +44,10 @@ def _lists() -> tuple[frozenset[str], frozenset[str]]:
 
 
 class NameRule:
-    """대문자로 시작하는 낱말 묶음에서 사람 이름을 골라낸다.
+    """Pick personal names out of runs of capitalised words.
 
-    known: 흔한 이름, surname_first: 성이 앞에 오는 이름의 성, stops: 이름이 아닌 낱말을 담은 정규식.
-    loose: 목록에 없는 낱말도 문맥만 맞으면 올린다 (꼼꼼히 찾기).
+    known: common first names. surname_first: surnames of names written surname first. stops: patterns for words that are not names.
+    loose: accept words that are not on the lists when the context fits (thorough mode).
     """
     type, needs_identity, priority = "PERSON", False, 10
 

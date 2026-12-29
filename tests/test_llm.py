@@ -37,7 +37,7 @@ def test_bad_llm_answers_keep_suspects(llm):
 
 
 def test_failure_is_reported():
-    assert "판단하지 못했습니다" in scan(DOC, mode="hybrid", llm=boom).warnings[0]
+    assert "could not be reviewed: 1" in scan(DOC, mode="hybrid", llm=boom).warnings[0]
 
 
 def test_llm_mode_adds_missed_items_as_suspects():
@@ -111,7 +111,7 @@ def test_model_is_chosen_by_name(monkeypatch):
     with pytest.raises(ValueError, match="OPENAI_API_KEY"):
         ChatLLM.choose("openai/some-model", allow_external=True)
     for bad in ("qwen3:8b", "ollama/", "없는서비스/모델"):
-        with pytest.raises(ValueError, match="서비스"):
+        with pytest.raises(ValueError, match="service"):
             ChatLLM.choose(bad)
 
 

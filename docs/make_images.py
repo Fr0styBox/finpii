@@ -1,4 +1,4 @@
-"""README 그림을 만든다. 숫자는 benchmarks/masking.py(한국)와 countries.py(나머지)의 결과를 옮긴 것이다.  python docs/make_images.py"""
+"""Make the README images. The numbers come from benchmarks/masking.py (South Korea) and countries.py (the rest).  python docs/make_images.py"""
 from pathlib import Path
 from xml.sax.saxutils import escape
 
@@ -8,7 +8,7 @@ THEMES = {"light": dict(bg="#ffffff", ink="#191919", sub="#666666", axis="#c2c2c
           "dark": dict(bg="#191919", ink="#efefef", sub="#9c9c9c", axis="#474747", brand="#338ced", other="#5c5c5c", card="#242424", line="#303030")}
 LEVEL = {1: ("#dc3c3d", "#ffffff"), 2: ("#fbb315", "#0b0b0b"), 3: ("#257de0", "#ffffff")}
 
-# 나라: (제목, [(도구, 완전히 가린 비율, finpii인지)])
+# country: (title, [(tool, share fully masked, is it finpii?)])
 SCORES = [
     (("South Korea", "한국"), "28,142", [("thorough", 94.3), ("default", 88.0), ("ko-pii", 75.7), ("maskingtape", 57.5)]),
     (("United States", "미국"), "10,000", [("thorough", 96.9), ("default", 94.3), ("Presidio", 83.2), ("DataFog", 81.4)]),

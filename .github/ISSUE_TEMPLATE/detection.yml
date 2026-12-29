@@ -1,37 +1,37 @@
-name: Missed or wrong detection / 놓쳤거나 잘못 찾았어요
-description: finpii가 놓친 개인정보나 잘못 찾은 말을 알려 주세요
+name: Missed or wrong detection
+description: Report personal data that finpii missed, or text it flagged by mistake
 body:
   - type: markdown
     attributes:
-      value: "**실제 개인정보를 적지 마세요.** 형식은 그대로 두고 값만 지어내 주세요. / **Do not post real personal data.** Make up the values."
+      value: "**Do not post real personal data.** Keep the format and make up the values. You can write in English or Korean (한국어로 쓰셔도 됩니다)."
   - type: dropdown
     id: kind
     attributes:
-      label: 어떤 문제인가요? / What happened?
-      options: ["놓쳤어요 / Missed", "잘못 찾았어요 / Wrongly flagged", "등급이 이상해요 / Wrong level"]
+      label: What happened?
+      options: ["Missed", "Wrongly flagged", "Wrong level"]
     validations:
       required: true
   - type: dropdown
     id: country
     attributes:
-      label: 나라 / Country
+      label: Country
       options: [kr, sg, uk, us]
     validations:
       required: true
   - type: textarea
     id: example
     attributes:
-      label: 예문 (지어낸 값으로) / Example with made-up values
+      label: Example with made-up values
     validations:
       required: true
   - type: textarea
     id: expected
     attributes:
-      label: 어떻게 나와야 하나요? / What did you expect?
+      label: What did you expect?
   - type: checkboxes
     id: confirm
     attributes:
-      label: 확인 / Check
+      label: Check
       options:
-        - label: 실제 개인정보가 없습니다 / This contains no real personal data
+        - label: This contains no real personal data
           required: true

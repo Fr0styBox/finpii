@@ -1,4 +1,4 @@
-"""싱가포르. NRIC/FIN은 계산으로 만든 값이다."""
+"""Singapore. NRIC/FIN values are computed."""
 import pytest
 
 from finpii import scan
@@ -13,7 +13,7 @@ def found(text):
     ("NRIC: S1234567D", {("NRIC", "S1234567D"): "confirmed"}),
     ("FIN G1234567X", {("NRIC", "G1234567X"): "confirmed"}),
     ("M1234567K", {("NRIC", "M1234567K"): "confirmed"}),
-    ("NRIC: S1234567A", {("NRIC", "S1234567A"): "confirmed"}),  # 표지가 있으면 오타도 잡는다
+    ("NRIC: S1234567A", {("NRIC", "S1234567A"): "confirmed"}),  # with a label, typos are found too
     ("Serial S1234567A", {("NRIC", "S1234567A"): "suspected"}),
     ("NRIC S****567D", {("NRIC", "S****567D"): "suspected"}),
     ("Call +65 9123 4567", {("PHONE", "+65 9123 4567"): "confirmed"}),

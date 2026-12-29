@@ -1,8 +1,8 @@
-"""영어 이름 목록(src/finpii/names_en.txt)을 만든다.
+"""Build the list of English names (src/finpii/names_en.txt).
 
-자료: 미국 인구조사국의 1990년 이름 빈도표 (미국 정부 저작물이라 저작권이 없다)
+Source: 1990 name frequency tables of the US Census Bureau (a US government work, so not under copyright)
   https://www2.census.gov/topics/genealogy/1990surnames/  dist.male.first, dist.female.first, dist.all.last
-이름은 전부, 성은 흔한 순서로 12,000개를 쓴다.  python tools/make_names.py 자료폴더
+All first names, and the 12,000 most common surnames.  python tools/make_names.py DATA_FOLDER
 """
 import sys
 from pathlib import Path

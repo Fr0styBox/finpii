@@ -1,14 +1,14 @@
-"""미국, 영국, 싱가포르 문서로 finpii와 다른 도구를 비교한다. 데이터는 prepare_countries.py로 만든다.
+"""Compare finpii with other tools on US, UK and Singapore documents. Build the data with prepare_countries.py.
 
   uv run --with presidio-analyzer --with presidio-sg-recognizers --with datafog --with scrubadub --with piigex --with redacta \\
-    python benchmarks/countries.py uk uk_test.json            # Presidio와 DataFog는 spaCy의 en_core_web_lg가 필요하다
+    python benchmarks/countries.py uk uk_test.json            # Presidio and DataFog need spaCy's en_core_web_lg
   uv run --with torch --with transformers python benchmarks/countries.py uk uk_test.json --tools privacy-filter --limit 1000
 
-지표 (도구마다 유형 이름이 달라서 유형은 따지지 않는다)
-  가려짐  정답 값의 글자가 하나도 빠짐없이 가려진 비율
-  정밀도  찾은 구간 가운데 정답 표시와 겹치는 비율. 채점하지 않는 라벨(도시, 나이, 날짜 등)과 겹쳐도 맞은 것으로 본다.
-          다른 도구의 날짜, 기관명, URL 등은 데이터에 정답이 없거나 다르게 표시되어 있어 오탐으로 세지 않는다. finpii는 찾은 것을 모두 센다.
-다른 도구는 가능한 한 유리하게, 그 나라의 규칙을 모두 켜고 돌린다.
+Measures (types are ignored, because each tool names them differently)
+  masked     share of answers with every character masked
+  precision  share of finds that overlap an answer. Overlapping a label that is not scored (city, age, date and so on) also counts as right.
+          Dates, organisations, URLs and so on from other tools are not counted as false alarms, because the data has no answers for them or marks them differently. For finpii everything counts.
+Other tools run in the setup that favours them most, with every rule for the country turned on.
 """
 import argparse
 import json
@@ -22,8 +22,8 @@ SKIP = {"DATE_TIME", "DATE", "URL", "NRP", "ORGANIZATION", "ORG", "twitter", "ur
 def finpii_tools(country):
     import finpii
     base, more = finpii.Scanner(country), finpii.Scanner(country, thorough=True)
-    return {"finpii 기본": lambda t: [(e.type, e.start, e.end) for e in base.scan(t).entities],
-            "finpii 꼼꼼히": lambda t: [(e.type, e.start, e.end) for e in more.scan(t).entities]}
+    return {"finpii default": lambda t: [(e.type, e.start, e.end) for e in base.scan(t).entities],
+            "finpii thorough": lambda t: [(e.type, e.start, e.end) for e in more.scan(t).entities]}
 
 
 def presidio(country):
@@ -36,16 +36,16 @@ def presidio(country):
     registry = RecognizerRegistry()
     registry.load_predefined_recognizers(languages=["en"], countries=[country])
     names = {type(r).__name__ for r in registry.recognizers}
-    for r in conf["recognizers"]:   # 기본으로 꺼져 있는 그 나라의 규칙도 켠다
+    for r in conf["recognizers"]:   # also turn on this country's rules that are off by default
         if r.get("country_code") == country and r["name"] not in names and hasattr(known, r["name"]):
             registry.add_recognizer(getattr(known, r["name"])())
     if country == "sg":
         from presidio_sg_recognizers import all_recognizers
         for r in all_recognizers():
-            if "INTERNAL_CODE" not in r.supported_entities:   # 사내 코드용 예시 규칙이라 뺀다
+            if "INTERNAL_CODE" not in r.supported_entities:   # an example rule for in-house codes, so leave it out
                 registry.add_recognizer(r)
     engine = AnalyzerEngine(registry=registry)
-    print("Presidio 규칙:", sorted(type(r).__name__ for r in engine.registry.recognizers))
+    print("Presidio rules:", sorted(type(r).__name__ for r in engine.registry.recognizers))
     return {"Presidio" + (" + sg-recognizers" if country == "sg" else ""): lambda t: [(r.entity_type, r.start, r.end) for r in engine.analyze(t, language="en")]}
 
 
@@ -70,13 +70,13 @@ def redacta(country):
     from redacta import redact
 
     def run(t):
-        masked, _, values = redact(t)   # 위치를 주지 않아서 표시와 원래 값을 차례로 맞춰 되찾는다
+        masked, _, values = redact(t)   # It gives no offsets, so match the placeholders with the original values in order
         if not values:
             return []
         at, found = 0, []
         for part in re.split("(" + "|".join(map(re.escape, sorted(values, key=len, reverse=True))) + ")", masked):
             value = values.get(part, part)
-            if not t.startswith(value, at):   # 줄바꿈 등이 바뀌어 맞지 않으면, 찾은 값이 나오는 모든 곳을 가린 것으로 본다
+            if not t.startswith(value, at):   # If line breaks and the like changed and they do not match, treat every place the found value appears as masked
                 return [(k.strip("[]").rsplit("_", 1)[0], m.start(), m.end()) for k, v in values.items() for m in re.finditer(re.escape(v), t)]
             if part in values:
                 found.append((part.strip("[]").rsplit("_", 1)[0], at, at + len(value)))
@@ -92,13 +92,13 @@ def privacy_filter(country):
 
     done = {}
 
-    def prepare(texts):   # 하나씩 돌리면 매우 느려서 비슷한 길이끼리 묶어 미리 돌린다
+    def prepare(texts):   # One at a time is very slow, so group texts of similar length and run them first
         texts = sorted(set(texts), key=len)
         done.update(zip(texts, p(texts, batch_size=16)))
 
     def run(t):
         found = []
-        for e in done[t]:   # 한 값이 여러 조각으로 나오므로 붙어 있는 같은 유형은 합친다
+        for e in done[t]:   # One value comes out in several pieces, so join adjacent ones of the same type
             if found and found[-1][0] == e["entity_group"] and not t[found[-1][2]:e["start"]].strip():
                 found[-1] = (found[-1][0], found[-1][1], e["end"])
             else:
@@ -147,14 +147,14 @@ def main():
     a = ap.parse_args()
     with open(a.data, encoding="utf-8") as f:
         rows = json.load(f)[:a.limit]
-    print(f"{a.country} 문서 {len(rows):,}건")
+    print(f"{a.country}: {len(rows):,} documents")
     for key in a.tools:
         for name, tool in TOOLS[key](a.country).items():
             seen, covered, right, wrong, failed, ms = measure(tool, rows)
-            print(f"\n{name}: 가려짐 {covered.total() / seen.total():.3f}  정밀도 {right.total() / ((right + wrong).total() or 1):.3f}  정답 {seen.total():,}개  {ms:.2f} ms/문서"
-                  + (f"  실패 {failed}건" if failed else ""))
+            print(f"\n{name}: masked {covered.total() / seen.total():.3f}  precision {right.total() / ((right + wrong).total() or 1):.3f}  {seen.total():,} answers  {ms:.2f} ms/document"
+                  + (f"  {failed} failed" if failed else ""))
             print("  " + "  ".join(f"{k} {covered[k] / n:.3f}" for k, n in seen.most_common()), flush=True)
-            print("  많은 오탐:", wrong.most_common(6), flush=True)
+            print("  most common false alarms:", wrong.most_common(6), flush=True)
 
 
 if __name__ == "__main__":

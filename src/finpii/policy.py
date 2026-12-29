@@ -1,4 +1,4 @@
-"""등급 정책. 탐지 규칙과 분리되어 있어 규정이 바뀌면 JSON만 고치면 된다."""
+"""Level policies. They are separate from the detection rules, so a change in regulation only needs a JSON edit."""
 from __future__ import annotations
 
 import copy
@@ -16,13 +16,13 @@ class Policy:
     def __init__(self, data: dict[str, Any]):
         for key in ("id", "types"):
             if key not in data:
-                raise ValueError(f"정책에 '{key}' 항목이 없습니다")
+                raise ValueError(f"The policy has no '{key}'")
         for name, spec in data["types"].items():
             missing = _REQUIRED - spec.keys()
             if missing:
-                raise ValueError(f"정책 {data['id']}의 {name}에 {sorted(missing)} 항목이 없습니다")
+                raise ValueError(f"Policy {data['id']}: {name} is missing {sorted(missing)}")
             if spec["level"] not in (1, 2, 3):
-                raise ValueError(f"정책 {data['id']}의 {name}: 등급은 1, 2, 3 중 하나여야 합니다")
+                raise ValueError(f"Policy {data['id']}: the level of {name} must be 1, 2 or 3")
         self.data = data
         self.id: str = data["id"]
         self.language: str = data.get("language", "ko")
@@ -35,16 +35,16 @@ class Policy:
 
     @classmethod
     def load(cls, path: str | Path) -> "Policy":
-        """JSON 정책을 읽는다. ``extends``가 있으면 내장 정책 위에 덮어쓴다."""
+        """Load a JSON policy. With ``extends`` it is applied on top of a built-in policy."""
         data = json.loads(Path(path).read_text(encoding="utf-8"))
         if "extends" not in data:
             return cls(data)
         if "id" not in data:
-            raise ValueError("정책에 'id' 항목이 없습니다")
+            raise ValueError("The policy has no 'id'")
         return cls.builtin(data["extends"]).override(data.get("types", {}), id=data["id"])
 
     def override(self, types: dict[str, dict[str, Any]], id: str | None = None) -> "Policy":
-        """일부 유형만 바꾼 새 정책을 만든다. 등급을 바꾸면 grounds는 custom이 된다."""
+        """Make a new policy that changes only some types. Changing a level sets grounds to custom."""
         data = copy.deepcopy(self.data)
         data["id"] = id or f"{self.id}+custom"
         for name, change in types.items():
@@ -54,7 +54,7 @@ class Policy:
         return Policy(data)
 
     def apply(self, e: Entity) -> bool:
-        """등급 정보를 채운다. 정책에 없는 유형이면 False."""
+        """Fill in the level details. Returns False if the policy does not have the type."""
         spec = self.types.get(e.type)
         if spec is None:
             return False

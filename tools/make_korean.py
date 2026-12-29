@@ -1,8 +1,8 @@
-"""한국어 사전 자료(src/finpii/korean.dat)를 만든다.
+"""Build the Korean dictionary data (src/finpii/korean.dat).
 
-자료: mecab-ko-dic 2.1.1-20180720 (Apache License 2.0, 은전한닢 프로젝트)
+Source: mecab-ko-dic 2.1.1-20180720 (Apache License 2.0, by the Eunjeon project)
   https://bitbucket.org/eunjeon/mecab-ko-dic/downloads/
-사람의 이름은 싣지 않는다. 성을 뗀 두 글자가 몇 사람에게 쓰였는지와 성씨의 비율만 센다.
+No personal names are included. Only surname shares and how many people have each two-syllable given name are counted.
 
   python tools/make_korean.py mecab-ko-dic-2.1.1-20180720/
 """
@@ -30,7 +30,7 @@ def surfaces(*names, tag=None):
 
 nouns = {w for w in surfaces("NNG", "XR", "MAG", "MAJ", "MM", "IC", "NP", "NNB", "CoinedWord", "Group", "NNP") if 2 <= len(w) <= 4}
 nouns |= {w for w in surfaces("Foreign", tag=lambda t: t == "NNG") if 2 <= len(w) <= 5} | {"개인정보", "고객님", "담당자님"}
-# '보고+서'처럼 짧은 낱말로 풀이되는 말은 korean.py가 알아서 풀이하므로 뺀다.
+# korean.py works out words made of shorter ones, such as '보고+서', by itself, so leave them out.
 nouns = {w for w in nouns if len(w) < 3 or not (len(w) == 4 and w[:2] in nouns and w[2:] in nouns or w[:-1] in nouns and w[-1] in SUFFIX)}
 stems = {w for w in surfaces("VV", "VA", "VX")} | {w for w in surfaces("Inflect", tag=lambda t: re.match(r"(?:VV|VA|VX)(?:\+EP)?$", t))}
 forms = {w for w in surfaces("Inflect", tag=lambda t: re.match(r"(?:VV|VA|VX)\+.*E[CFTP]", t)) if len(w) <= 4}

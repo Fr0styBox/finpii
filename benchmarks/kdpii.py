@@ -1,6 +1,6 @@
-"""KDPII(사람이 쓴 한국어 대화, CC BY 4.0)로 비교한다. 금융 문서가 아니라 일상 대화에서의 오탐을 보기 위한 것.
+"""Compare on KDPII (Korean chat written by people, CC BY 4.0). It shows false alarms in everyday chat, not finance documents.
 
-데이터: https://zenodo.org/records/10968609
+Data: https://zenodo.org/records/10968609
 """
 import argparse
 import json
@@ -19,7 +19,7 @@ a = ap.parse_args()
 with open(a.data, encoding="utf-8") as f:
     rows = [{"text": r["sentence"], "entities": [
         {"type": MAP.get(p["label"], p["label"]), "start": p["begin"], "end": p["end"]} for p in r["PII_set"]]} for r in json.load(f)]
-print(f"문장 {len(rows)}건")
+print(f"{len(rows)} sentences")
 for name, tool in load_tools(a.tools).items():
     seen = {}
 
@@ -27,10 +27,10 @@ for name, tool in load_tools(a.tools).items():
         seen[kind, span[0]] = seen.get((kind, span[0]), 0) + 1
         if seen[kind, span[0]] <= a.errors:
             print(f"  {kind} {span[0]}: {text[max(0, span[1]-20):span[1]]!r} >>{text[span[1]:span[2]]}<< {text[span[2]:span[2]+15]!r}")
-    tp, fp, fn, took, _ = score(tool, rows, show if a.errors and "의심" not in name else None)
-    print(f"\n{name}  ({took / len(rows) * 1000:.2f} ms/문장)")
+    tp, fp, fn, took, _ = score(tool, rows, show if a.errors and "suspected" not in name else None)
+    print(f"\n{name}  ({took / len(rows) * 1000:.2f} ms/sentence)")
     for t in TYPES:
         if t == "BIRTH_DATE":
-            continue  # KDPII의 날짜 표기는 연도 없는 날짜도 포함해 기준이 다름
+            continue  # KDPII also marks dates without a year, so the standard differs
         p, r, f1 = prf(tp[t], fp[t], fn[t])
-        print(f"  {t:15} P {p:.3f}  R {r:.3f}  F1 {f1:.3f}  (정답 {tp[t] + fn[t]}, 오탐 {fp[t]})")
+        print(f"  {t:15} P {p:.3f}  R {r:.3f}  F1 {f1:.3f}  ({tp[t] + fn[t]} answers, {fp[t]} false alarms)")

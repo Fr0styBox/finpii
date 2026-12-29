@@ -1,7 +1,7 @@
-"""한국 등급표의 신상 항목: 성별, 학력, 가족, 신체, 취미, 신념, 장애, 위치, 생체인식, 접속 흔적.
+"""Personal details in the Korean level table: gender, education, family, body, hobbies, beliefs, disability, location, biometrics, access traces.
 
-값이 모두 일상어라서 모양만으로는 가릴 수 없다. '학력: 대졸'처럼 항목 이름이 있거나 '키 175cm'처럼 누구의 것인지
-드러나는 표현만 보고, 가까이에 사람을 식별하는 정보가 있어야 확정한다. '학력 무관', '자녀 2명 이상 우대' 같은 조건은 버린다.
+The values are all ordinary words, so their shape says nothing. Only phrases that show what or whose the value is are read,
+such as '학력: 대졸' or '키 175cm', and a person must be identified nearby to confirm one. Conditions such as '학력 무관' are dropped.
 """
 from __future__ import annotations
 
@@ -11,12 +11,12 @@ from .korean import ordinary
 from .rules import Check, Context, Rule
 
 _CONDITION_AFTER = re.compile(r"\s?(?:\S{0,3}\s)?(?:이상|이하|미만|초과|무관|우대|대상|가구|제한|가능자|한정|전용|여부|구분|선택|기준|관련|별(?![가-힣])|할인|혜택|지원|모집|코너|용(?![가-힣])|의\s?(?:경우|날)|(?:을|를)\s?위한|(?:이|나|을|를|은|는|도)?\s?(?:안\s?)?(?:넘|빠[지져졌진]|빼|감량|늘|줄[었어여])|체험|행사|인식\s?개선|이해\s?교육|보조|편의|단체|협회|복지관|학교|시설)")
-_BLANK = re.compile(r"(?:선택|필수|입력|기재|작성|미입력|미기재|해당|확인|홈(?![가-힣])|메인|HOME)|[^\n]*고객\s?센터", re.I)  # 빈 양식의 안내말과 사이트 메뉴 경로
+_BLANK = re.compile(r"(?:선택|필수|입력|기재|작성|미입력|미기재|해당|확인|홈(?![가-힣])|메인|HOME)|[^\n]*고객\s?센터", re.I)  # hints in blank forms and site menu paths
 _CONDITION_BEFORE = re.compile(r"(?:최소|최대|평균|예시|예:|기준|또는|혹은)[^\n.]{0,6}$")
 
 
 def _about_person(reason: str, alone: bool = True) -> Check:
-    """alone이 거짓이면 가까이에 사람을 식별하는 정보가 있을 때만 알린다."""
+    """If alone is false, report only when a person is identified nearby."""
     def check(m: re.Match, c: Context):
         if _BLANK.match(c.text[c.start:c.end]) or _CONDITION_AFTER.match(c.after(12)) or _CONDITION_BEFORE.search(c.text[max(0, m.start() - 12):m.start()]):
             return None
@@ -27,7 +27,7 @@ def _about_person(reason: str, alone: bool = True) -> Check:
 
 
 def _weak(reason: str) -> Check:
-    """꼼꼼히 찾기용. 가까이에 사람이 있어도 확정하지 않는다."""
+    """For thorough mode. Never confirmed, even with a person nearby."""
     about = _about_person(reason)
     return lambda m, c: (False, reason) if about(m, c) else None
 
@@ -36,7 +36,7 @@ _UNITS = re.compile(r"(?:[군부소중대연]대|해병대|수색대|기동대|�
 
 
 def _short_school(m: re.Match, c: Context):
-    """'경북대 졸업', '휘문고 출신'처럼 줄여 쓴 학교. '메모하고 다녀', '해병대 출신'은 버린다."""
+    """Shortened school names, as in '경북대 졸업' or '휘문고 출신'. '메모하고 다녀' and '해병대 출신' are dropped."""
     name = m.group("s")
     if _UNITS.search(name) and name not in ("연대", "부산대") or name[-1] in "고중초" and name[-2] != "여" and ordinary(name):
         return None
@@ -47,8 +47,8 @@ def _rules(kind: str, reason: str, *patterns: str, alone: bool = True) -> list[R
     return [Rule(kind, re.compile(p, re.I), _about_person(reason, alone), 41, needs_identity=True) for p in patterns]
 
 
-_IS = r"\s?(?:은|는|이|가)?\s?[:：|]?\s{0,3}"          # 항목 이름과 값 사이
-_LABEL = r"\s{0,2}[:：|]\s{0,3}"                       # 항목 이름과 값 사이에 구분 기호가 꼭 있을 때
+_IS = r"\s?(?:은|는|이|가)?\s?[:：|]?\s{0,3}"          # between a label and its value
+_LABEL = r"\s{0,2}[:：|]\s{0,3}"                       # when a separator is required between a label and its value
 _END = r"(?=(?:입니다|이에요|예요|이며|이고|이라|인데|임|으로|로|이|가|은|는|을|를|의|에|도|야|이야|요|이요)?(?:[\s,.·/)|;?!]|$))"
 _L = r"(?<![가-힣])"
 
@@ -66,7 +66,7 @@ _HEIGHT = r"(?:1[0-9]\d|2[01]\d|[5-9]\d)(?:\.\d)?"
 _WEIGHT = r"(?:1\d\d|[1-9]\d)(?:\.\d)?"
 
 RULES: tuple[Rule, ...] = (
-    # 1등급: 위치정보, 생체인식정보, 민감정보
+    # Level 1: location, biometrics, sensitive data
     *_rules("LOCATION", "좌표",
             rf"(?:위도|latitude|\blat\b)\s?[:=]?\s{{0,2}}(?P<v>-?\d{{1,2}}\.\d{{2,10}}[^\d\n]{{1,16}}\d{{1,3}}\.\d{{2,10}})",
             r"(?<![\d.])(?P<v>3[3-8]\.\d{4,10}\s?[,/]\s?1(?:2[4-9]|3[0-2])\.\d{4,10})(?![\d.])"),
@@ -100,7 +100,7 @@ RULES: tuple[Rule, ...] = (
             rf"(?P<v>{_DISABILITY}(?:인)?(?:\s?(?:\d급|\(?심한\s?장애\)?|중증|경증))?)",
             rf"(?:장애\s?(?:등급|정도|유형|여부))" + _LABEL + r"(?P<v>\d급|심한(?:\s?장애)?|심하지\s?않은(?:\s?장애)?|중증|경증|있음|해당)" + _END,
             r"(?P<v>장애인\s?(?:등록증|복지카드)?\s?(?:등록\s?번호|등록(?:됨|함|했|되어)|소지))"),
-    # 2등급: 개인관련정보
+    # Level 2: personal details
     *_rules("GENDER", "성별 항목의 값", rf"{_L}(?:성별|gender|sex){_IS}(?P<v>남자|여자|남성|여성|남|여|male|female|[MF])(?=(?:입니다|이며|이고|임|으로)?(?:[\s,./)|;]|$))"),
     *_rules("GENDER", "나이·생년과 함께 적힌 성별",
             r"(?:만\s?)?\d{1,3}\s?(?:세|살)\s?[,/·|(]?\s?(?P<v>남성|여성|남자|여자|남|여)(?=\s?(?:[,/·|)\s.]|$|분|환자|고객|직원|입니다|으로|이고))",
@@ -127,7 +127,7 @@ RULES: tuple[Rule, ...] = (
             rf"(?<![\d.])(?P<v>1[3-9]\d(?:\.\d)?{_CM}(?:에|이고|[,/]|이랑|\s)\s?(?:몸무게\s?|체중\s?)?{_WEIGHT}{_KG})"),
     *_rules("HOBBY", "취미 항목의 값", rf"{_L}(?:취미|특기){_LABEL}(?P<v>[가-힣A-Za-z]{{2,12}}(?:,\s?[가-힣A-Za-z]{{2,12}}){{0,4}})",
             rf"{_L}취미(?:는|가)\s(?P<v>[가-힣A-Za-z]{{2,12}}?)(?=(?:입니다|이에요|예요|이고|이라|인데|이야|야|이며|거든)(?![가-힣]*[까니]\?))"),
-    # 3등급: 자동생성정보
+    # Level 3: automatically generated data
     *_rules("WEB_TRACE", "쿠키 값",
             r"(?:Set-Cookie|Cookies?|쿠키(?:\s?(?:값|ID|정보))?)\s?[:=]\s?(?P<v>(?=[^\s\d]{0,80}\d)[!-~]{8,400}(?:;\s[!-~]{3,400}){0,20})",
             r"(?<![A-Za-z\d_])(?P<v>(?:JSESSIONID|PHPSESSID|ASP\.NET_SessionId|session_?id|_ga|_gid|_fbp)=[A-Za-z\d._%-]{8,200})"),
@@ -135,7 +135,7 @@ RULES: tuple[Rule, ...] = (
             r"(?:방문\s?(?:기록|이력|페이지|사이트|URL)|접속\s?(?:기록|이력|페이지|사이트|URL)|유입\s?(?:경로|URL)|검색\s?(?:기록|이력)|열람\s?(?:기록|페이지)|referr?er)\s?(?:은|는)?\s?[:=]?\s?(?P<v>https?://[!-~]{4,400})"),
 )
 
-# 꼼꼼히 찾기에서만 보는 약한 표현
+# weak phrases used only in thorough mode
 WEAK: tuple[Rule, ...] = (
     Rule("BODY", re.compile(rf"(?<![\d.])(?P<v>1[4-9]\d(?:\.\d)?{_CM})(?=[은는이가을를인에야정쯤라까도로였됐고니나지예네래]|\s?(?:이|정도|쯤|됐|나[오왔]|래)|[,.?!]|$)"), _weak("키일 수도 있는 길이"), 7, True),
     Rule("BODY", re.compile(rf"(?<![\d.])(?P<v>(?:1[0-4]\d|[3-9]\d)(?:\.\d)?{_KG})(?=[은는이가을를인에야정쯤라까도로였됐고니나지예네래]|\s?(?:이|정도|쯤|됐|나[오왔]|래)|[,.?!]|$)"), _weak("몸무게일 수도 있는 무게"), 7, True),

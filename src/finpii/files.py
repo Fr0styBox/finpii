@@ -1,8 +1,8 @@
-"""문서 파일에서 텍스트를 뽑는다.
+"""Extract text from document files.
 
-추가 패키지 없이: 텍스트류(txt, csv, md, json, xml, html, eml ...), docx, xlsx, pptx, hwpx
-``pip install "finpii[files]"``이 필요: pdf(pypdfium2), hwp(olefile)
-서식과 그림은 버린다. 스캔한 PDF나 그림 속 글자는 읽지 못하며, 그럴 때는 경고를 남긴다.
+No extra packages: text files (txt, csv, md, json, xml, html, eml ...), docx, xlsx, pptx, hwpx
+Needs ``pip install "finpii[files]"``: pdf (pypdfium2), hwp (olefile)
+Layout and pictures are dropped. Text in scanned PDFs and pictures cannot be read; a warning says so.
 """
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import NamedTuple
 from xml.etree import ElementTree
 
-MAX_UNPACKED = 300 * 1024 * 1024  # 압축을 푼 크기의 한계 (압축 폭탄 방지)
+MAX_UNPACKED = 300 * 1024 * 1024  # limit on unpacked size (against zip bombs)
 
 
 class Document(NamedTuple):
@@ -30,20 +30,20 @@ class Document(NamedTuple):
     warnings: list[str]
 
 
-# (글자, 자리). 자리는 그 글자가 파일의 어디에 적혀 있는지이고, 줄바꿈처럼 읽으면서 넣은 글자는 None이다.
-# 가린 파일을 저장할 때(redact.py) 이 자리를 고친다. zip+XML은 (파트 이름, 요소, 종류), HTML은 (시작, 끝).
+# (text, slot). The slot says where in the file the text is written; None for text added while reading, such as line breaks.
+# redact.py edits these slots when it saves a masked copy. zip+XML: (part name, element, kind); HTML: (start, end).
 Piece = tuple[str, "tuple | None"]
 
 
 def _text(pieces: list[Piece]) -> str:
-    # 엑셀은 긴 글자 하나를 수많은 칸이 함께 쓸 수 있어, 작은 파일도 엄청나게 불어날 수 있다.
+    # Many Excel cells can share one long string, so even a small file can grow enormously.
     if sum(len(p[0]) for p in pieces) > MAX_UNPACKED:
-        raise UnsupportedFile("압축을 푼 크기가 너무 큽니다")
+        raise UnsupportedFile("The file is too large when unpacked")
     return "".join(p[0] for p in pieces)
 
 
 class UnsupportedFile(ValueError):
-    """읽을 수 없는 형식이거나, 필요한 패키지가 없거나, 파일이 손상되었거나 암호가 걸려 있다."""
+    """The format is not supported, a package is missing, or the file is damaged or password-protected."""
 
 
 TEXT_TYPES = {".txt", ".md", ".log", ".json", ".jsonl", ".xml", ".yaml", ".yml", ".sql", ".ini", ".conf", ".csv", ".tsv", ""}
@@ -56,22 +56,22 @@ def read_file(path: str | Path) -> Document:
 
 
 def read_bytes(data: bytes, suffix: str) -> Document:
-    """suffix는 '.pdf' 같은 확장자. 내용이 확장자와 다르면 내용을 따른다."""
+    """suffix is an extension such as '.pdf'. If the content does not match it, the content wins."""
     suffix = _sniff(data, suffix.lower())
     try:
         reader = _READERS.get(suffix)
         if reader:
             text, warnings = reader(data)
             if not text.strip() and not warnings:
-                warnings = ["파일에서 글자를 찾지 못했습니다"]
+                warnings = ["No text was found in this file"]
             return Document(text, warnings)
         if suffix in TEXT_TYPES:
             return Document(plain_text(decode(data), suffix), [])
     except UnsupportedFile:
         raise
     except (zipfile.BadZipFile, ElementTree.ParseError, KeyError, IndexError, struct.error, zlib.error, OSError, ValueError, RuntimeError) as e:
-        raise UnsupportedFile(f"{suffix} 파일을 읽지 못했습니다. 손상되었거나 암호가 걸려 있을 수 있습니다 ({type(e).__name__})") from e
-    raise UnsupportedFile(f"지원하지 않는 형식입니다: {suffix} (지원: {', '.join(sorted(s for s in SUPPORTED if s))})")
+        raise UnsupportedFile(f"Could not read this {suffix} file. It may be damaged or password-protected ({type(e).__name__})") from e
+    raise UnsupportedFile(f"Unsupported file type: {suffix} (supported: {', '.join(sorted(s for s in SUPPORTED if s))})")
 
 
 def _sniff(data: bytes, suffix: str) -> str:
@@ -79,9 +79,9 @@ def _sniff(data: bytes, suffix: str) -> str:
         return ".pdf"
     if data.startswith(b"\xd0\xcf\x11\xe0"):
         if suffix != ".hwp" and suffix in (".xls", ".doc", ".ppt"):
-            raise UnsupportedFile(f"옛 오피스 형식({suffix})은 지원하지 않습니다. {suffix}x로 저장한 뒤 다시 시도하세요")
+            raise UnsupportedFile(f"Old Office files ({suffix}) are not supported. Save the file as {suffix}x and try again")
         if suffix in (".docx", ".xlsx", ".pptx", ".xlsm"):
-            raise UnsupportedFile("암호가 걸린 오피스 문서는 읽을 수 없습니다")
+            raise UnsupportedFile("Password-protected Office files cannot be read")
         return ".hwp"
     return suffix
 
@@ -91,7 +91,7 @@ def decode(data: bytes) -> str:
 
 
 def decode_as(data: bytes) -> tuple[str, str]:
-    """(글자, 인코딩). UTF-8, UTF-16, CP949(EUC-KR) 순으로 시도한다. 영어권 문서에 흔한 CP1252는 마지막에 본다."""
+    """(text, encoding). Tries UTF-8, UTF-16, then CP949 (EUC-KR). CP1252, common in English documents, comes last."""
     if data[:2] in (b"\xff\xfe", b"\xfe\xff"):
         return data.decode("utf-16"), "utf-16"
     for encoding in ("utf-8-sig", "cp949", "cp1252"):
@@ -102,7 +102,7 @@ def decode_as(data: bytes) -> tuple[str, str]:
         if "\0" in text:
             break
         return text, "utf-8" if encoding == "utf-8-sig" and data[:3] != b"\xef\xbb\xbf" else encoding
-    raise UnsupportedFile("텍스트 파일이 아니거나 알 수 없는 인코딩입니다")
+    raise UnsupportedFile("This is not a text file, or its encoding is unknown")
 
 
 def _unescape(m: re.Match) -> str:
@@ -114,30 +114,30 @@ def _unescape(m: re.Match) -> str:
 
 
 def plain_text(text: str, suffix: str) -> str:
-    r"""JSON의 '\uae40' 같은 표기를 글자로 바꾼다. 뜻이 같은 JSON이다."""
+    r"""Turn escapes such as '\uae40' in JSON into characters. The JSON means the same."""
     if suffix in (".json", ".jsonl"):
         return re.sub(r"\\(?:u[dD][89abAB][\da-fA-F]{2}\\u[dD][c-fC-F][\da-fA-F]{2}|u[\da-fA-F]{4}|[^u])", _unescape, text)
     return text
 
 
-# ── zip + XML 계열 ──────────────────────────────────────
+# ── zip + XML formats ───────────────────────────────────
 
 class Package:
-    """zip으로 묶은 XML 문서. 읽은 파트를 기억해, 같은 요소를 나중에 고칠 수 있게 한다."""
+    """An XML document packed in a zip. Remembers the parts it has read so that the same elements can be edited later."""
 
     def __init__(self, data: bytes):
         self.zip = zipfile.ZipFile(io.BytesIO(data))
         if sum(i.file_size for i in self.zip.infolist()) > MAX_UNPACKED:
-            raise UnsupportedFile("압축을 푼 크기가 너무 큽니다")
+            raise UnsupportedFile("The file is too large when unpacked")
         self.names = self.zip.namelist()
         self.roots: dict[str, ElementTree.Element] = {}
 
     def xml(self, name: str) -> ElementTree.Element:
         if name not in self.roots:
             raw = self.zip.read(name)
-            plain = raw.replace(b"\0", b"")  # UTF-16으로 적은 선언도 찾는다
+            plain = raw.replace(b"\0", b"")  # also catches declarations written in UTF-16
             if b"<!DOCTYPE" in plain or b"<!ENTITY" in plain:
-                raise UnsupportedFile("문서 안에 허용하지 않는 XML 선언이 있습니다")
+                raise UnsupportedFile("The document contains an XML declaration that is not allowed")
             self.roots[name] = ElementTree.fromstring(raw)
         return self.roots[name]
 
@@ -152,7 +152,7 @@ def _numbered(names: list[str], pattern: str) -> list[str]:
 
 
 def _slots(name: str, e: ElementTree.Element) -> list[Piece]:
-    """요소 안의 글자를 적힌 순서대로."""
+    """The text inside an element, in document order."""
     out: list[Piece] = [(e.text, (name, e, "text"))] if e.text else []
     for child in e:
         out += _slots(name, child)
@@ -171,7 +171,7 @@ def _join(groups: list[list[Piece]], sep: str) -> list[Piece]:
 
 
 def _blocks(name: str, root: ElementTree.Element, para: str, row: str, cell: str, text: str, breaks: dict[str, str]) -> list[Piece]:
-    """문단은 줄로, 표의 행은 탭으로 나눈 한 줄로 만든다."""
+    """Paragraphs become lines; a table row becomes one line with tabs between cells."""
     lines: list[list[Piece]] = []
 
     def inline(e: ElementTree.Element, out: list[Piece]) -> None:
@@ -216,35 +216,35 @@ def docx_pieces(k: Package) -> list[Piece]:
     parts = [n for n in k.names if re.fullmatch(r"word/(?:header\d*|document|footnotes|endnotes|comments|footer\d*)\.xml", n)]
     parts.sort(key=lambda n: (n != "word/document.xml", n))
     if "word/document.xml" not in parts:
-        raise UnsupportedFile("워드 문서가 아닙니다")
+        raise UnsupportedFile("This is not a Word document")
     return _join([_blocks(n, k.xml(n), "p", "tr", "tc", "t", {"tab": "\t", "br": "\n", "cr": "\n"}) for n in parts], "\n")
 
 
 def pptx_pieces(k: Package) -> list[Piece]:
     parts = _numbered(k.names, r"ppt/slides/slide(\d+)\.xml") + _numbered(k.names, r"ppt/notesSlides/notesSlide(\d+)\.xml")
     if not parts:
-        raise UnsupportedFile("파워포인트 문서가 아닙니다")
+        raise UnsupportedFile("This is not a PowerPoint document")
     return _join([_blocks(n, k.xml(n), "p", "tr", "tc", "t", {"br": "\n"}) for n in parts], "\n\n")
 
 
 def hwpx_pieces(k: Package) -> list[Piece]:
     parts = _numbered(k.names, r"Contents/section(\d+)\.xml")
     if not parts:
-        raise UnsupportedFile("한글(hwpx) 문서가 아닙니다")
+        raise UnsupportedFile("This is not an HWPX document")
     return _join([_blocks(n, k.xml(n), "p", "tr", "tc", "t", {"tab": "\t", "lineBreak": "\n"}) for n in parts], "\n")
 
 
 def _picture_warning(names: list[str]) -> list[str]:
     n = sum(bool(re.search(r"(?:media|BinData)/[^/]+\.(?:png|jpe?g|bmp|gif|tiff?)$", x, re.I)) for x in names)
-    return [f"그림 {n}개 속의 글자는 읽지 못했습니다"] if n else []
+    return [f"Text inside pictures was not read ({n} found)"] if n else []
 
 
-# 엑셀에 내장된 날짜 서식 번호
+# numbers of Excel's built-in date formats
 _DATE_FORMATS = {14, 15, 16, 17, 22, 27, 28, 29, 30, 31, 36, 50, 51, 52, 53, 54, 57, 58}
 
 
 def sheet_parts(k: Package) -> list[tuple[ElementTree.Element, str]]:
-    """(통합 문서의 sheet 요소, 시트 파트 이름)"""
+    """(sheet element in the workbook, name of the sheet part)"""
     links = {e.get("Id"): e.get("Target", "") for e in k.xml("xl/_rels/workbook.xml.rels")}
     out = []
     for sheet in (e for e in k.xml("xl/workbook.xml").iter() if _tag(e) == "sheet"):
@@ -259,11 +259,11 @@ def sheet_parts(k: Package) -> list[tuple[ElementTree.Element, str]]:
 def xlsx_pieces(k: Package) -> list[Piece]:
     names = set(k.names)
     if "xl/workbook.xml" not in names:
-        raise UnsupportedFile("엑셀 문서가 아닙니다")
+        raise UnsupportedFile("This is not an Excel workbook")
     shared = []
     if "xl/sharedStrings.xml" in names:
         for si in k.xml("xl/sharedStrings.xml"):
-            # 한자·일본어 읽기(rPh)는 본문이 아니다.
+            # Phonetic guides (rPh) are not part of the text.
             shared.append("".join(t.text or "" for part in si if _tag(part) != "rPh" for t in part.iter() if _tag(t) == "t"))
     dates = _date_styles(k.xml("xl/styles.xml")) if "xl/styles.xml" in names else set()
     book = k.xml("xl/workbook.xml")
@@ -276,7 +276,7 @@ def xlsx_pieces(k: Package) -> list[Piece]:
             for c in row:
                 col = _column(c.get("r", "")) if c.get("r") else len(cells)
                 if col > 16384:
-                    raise UnsupportedFile("엑셀 셀 위치가 잘못되었습니다")
+                    raise UnsupportedFile("The workbook has an invalid cell reference")
                 cells += [("", None)] * (col - len(cells))
                 cells.append((_cell(c, shared, dates, base).replace("\t", " ").replace("\n", " "), (name, c, "cell")))
             if any(s for s, _ in cells):
@@ -327,20 +327,20 @@ def _cell(c: ElementTree.Element, shared: list[str], dates: set[int], base: date
     number = float(value)
     if int(c.get("s", 0)) in dates and 0 < number < 2958466:
         return (base + timedelta(days=number)).strftime("%Y-%m-%d")
-    # 엑셀은 긴 번호를 1.23E+15처럼 저장하기도 한다.
+    # Excel sometimes stores long numbers as 1.23E+15.
     return str(int(number)) if number.is_integer() and abs(number) < 1e17 else value
 
 
-# ── PDF, HWP (추가 패키지) ──────────────────────────────
+# ── PDF and HWP (extra packages) ────────────────────────
 
 def _need(package: str, kind: str):
     try:
         return __import__(package)
     except ImportError as e:
-        raise UnsupportedFile(f'{kind} 파일을 읽으려면 추가 패키지가 필요합니다: pip install "finpii[files]"') from e
+        raise UnsupportedFile(f'Reading {kind} files needs extra packages: pip install "finpii[files]"') from e
 
 
-# PDFium은 여러 스레드에서 동시에 쓸 수 없다.
+# PDFium cannot be used from several threads at once.
 _PDF_LOCK = threading.Lock()
 
 
@@ -351,12 +351,12 @@ def _pdf(data: bytes) -> Document:
         try:
             pdf = pdfium.PdfDocument(data)
         except pdfium.PdfiumError as e:
-            raise UnsupportedFile("PDF를 읽지 못했습니다. 손상되었거나 암호가 걸려 있을 수 있습니다") from e
+            raise UnsupportedFile("Could not read this PDF. It may be damaged or password-protected") from e
         try:
             for i in range(len(pdf)):
                 page = pdf[i]
                 body = page.get_textpage()
-                # 줄 끝에서 나뉜 낱말의 하이픈을 PDFium은 U+FFFE로 돌려준다.
+                # PDFium returns U+FFFE for the hyphen of a word split at the end of a line.
                 text = body.get_text_range().replace("\r\n", "\n").replace("\ufffe", "-")
                 pages.append("\n".join([text, *(line for line, _ in _pdf_notes(pdfium.raw, page))]))
                 body.close()
@@ -368,18 +368,18 @@ def _pdf(data: bytes) -> Document:
 
 def pdf_warnings(pages: list[str]) -> list[str]:
     warnings = []
-    for note, bad in (("글자를 찾지 못한 쪽이 있습니다({}쪽). 스캔한 문서라면 먼저 글자 인식(OCR)이 필요합니다", [i for i, p in enumerate(pages, 1) if len(p.strip()) < 5]),
-                      ("글자가 깨진 쪽이 있습니다({}쪽). 개인정보를 놓쳤을 수 있으니 직접 확인하세요", [i for i, p in enumerate(pages, 1) if _garbled(p)])):
+    for note, bad in (("No text was found on page {}. If these are scans, run OCR first", [i for i, p in enumerate(pages, 1) if len(p.strip()) < 5]),
+                      ("The text on page {} is garbled. Personal data may have been missed, so check it yourself", [i for i, p in enumerate(pages, 1) if _garbled(p)])):
         if bad:
-            warnings.append(note.format(", ".join(map(str, bad[:10])) + (" 등" if len(bad) > 10 else "")))
+            warnings.append(note.format(", ".join(map(str, bad[:10])) + (" and more" if len(bad) > 10 else "")))
     return warnings
 
 
-Box = tuple[float, float, float, float]  # 왼쪽, 아래, 오른쪽, 위
+Box = tuple[float, float, float, float]  # left, bottom, right, top
 
 
 def pdf_text(pdfium, pdf) -> tuple[list[str], list[list[Box | None]], list[list[str]]]:
-    """쪽마다 (글자, 글자별 위치, 링크 주소). 글자는 _pdf가 읽는 것과 같다."""
+    """For each page: (text, a box for each character, link addresses). The text is the same as what _pdf reads."""
     raw, pages, places, links = pdfium.raw, [], [], []
     left, right, bottom, top = (ctypes.c_double() for _ in range(4))
     rect = raw.FS_RECTF()
@@ -413,7 +413,7 @@ def pdf_text(pdfium, pdf) -> tuple[list[str], list[list[Box | None]], list[list[
 
 
 def _pdf_annotations(raw, page) -> list[tuple[int, dict[str, str], Box]]:
-    """(종류, 값, 위치)"""
+    """(kind, value, position)"""
     out = []
     for i in range(raw.FPDFPage_GetAnnotCount(page)):
         annot = raw.FPDFPage_GetAnnot(page, i)
@@ -443,7 +443,7 @@ def _pdf_annotations(raw, page) -> list[tuple[int, dict[str, str], Box]]:
 
 
 def _pdf_notes(raw, page) -> list[tuple[str, Box]]:
-    """입력 양식에 적힌 값과 메모. 본문 텍스트에는 나오지 않는다."""
+    """Form values and comments, which do not appear in the page text."""
     out = []
     for kind, v, at in _pdf_annotations(raw, page):
         if kind == raw.FPDF_ANNOT_WIDGET and v["V"]:
@@ -454,28 +454,28 @@ def _pdf_notes(raw, page) -> list[tuple[str, Box]]:
 
 
 def _garbled(text: str) -> bool:
-    """글꼴 정보가 잘못된 PDF에서 나오는 사용자 정의 문자나 대체 문자가 많은지 본다."""
+    """Check for many private-use or replacement characters, which a PDF with bad font data produces."""
     letters = [c for c in text if not c.isspace()]
     bad = sum(c == "\ufffd" or "\ue000" <= c <= "\uf8ff" or c < " " for c in letters)
     return len(letters) >= 20 and bad / len(letters) > 0.1
 
 
-# 글자 자리에 들어가는 제어 문자 중 8글자 자리를 차지하는 것
+# control characters that take up eight character slots
 _HWP_WIDE = {1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23}
 
 
 def _hwp(data: bytes) -> Document:
     olefile = _need("olefile", "HWP")
     if not olefile.isOleFile(io.BytesIO(data)):
-        raise UnsupportedFile("한글(hwp) 문서가 아닙니다. 아주 오래된 HWP 3.0 이하는 지원하지 않습니다")
+        raise UnsupportedFile("This is not an HWP document. HWP 3.0 and older are not supported")
     with olefile.OleFileIO(io.BytesIO(data)) as ole:
         if not ole.exists("FileHeader"):
-            raise UnsupportedFile("한글(hwp) 문서가 아닙니다")
+            raise UnsupportedFile("This is not an HWP document")
         flags = struct.unpack_from("<I", ole.openstream("FileHeader").read(), 36)[0]
         if flags & 2:
-            raise UnsupportedFile("암호가 걸린 HWP는 읽을 수 없습니다")
+            raise UnsupportedFile("Password-protected HWP files cannot be read")
         if flags & 4:
-            raise UnsupportedFile("배포용 HWP는 본문이 암호화되어 있어 읽을 수 없습니다")
+            raise UnsupportedFile("Distribution-locked HWP files are encrypted and cannot be read")
         sections = sorted((e for e in ole.listdir() if e[0] == "BodyText"), key=lambda e: int(re.sub(r"\D", "", e[1]) or 0))
         out, total = [], 0
         for entry in sections:
@@ -484,7 +484,7 @@ def _hwp(data: bytes) -> Document:
                 d = zlib.decompressobj(-15)
                 raw = d.decompress(raw, MAX_UNPACKED - total)
                 if d.unconsumed_tail:
-                    raise UnsupportedFile("압축을 푼 크기가 너무 큽니다")
+                    raise UnsupportedFile("The file is too large when unpacked")
             total += len(raw)
             out.append(_hwp_section(raw))
         pictures = [f"BinData/{e[1]}" for e in ole.listdir() if e[0] == "BinData" and len(e) > 1]
@@ -492,9 +492,9 @@ def _hwp(data: bytes) -> Document:
 
 
 def _hwp_section(raw: bytes) -> str:
-    """레코드를 차례로 읽는다. 표의 칸은 같은 행끼리 탭으로 잇는다."""
+    """Read the records in order. Cells in the same table row are joined with tabs."""
     lines: list[str] = []
-    row: int | None = None      # 지금 읽는 표의 행
+    row: int | None = None      # the table row being read
     row_level = 0
     fresh_cell = False
     pos = 0
@@ -507,7 +507,7 @@ def _hwp_section(raw: bytes) -> str:
             pos += 4
         body = raw[pos:pos + size]
         pos += size
-        if tag == 72 and len(body) >= 12:  # LIST_HEADER: 표의 칸이면 8바이트 뒤에 열, 행 번호가 있다
+        if tag == 72 and len(body) >= 12:  # LIST_HEADER: for a table cell, the column and row numbers start at byte 8
             new = struct.unpack_from("<H", body, 10)[0]
             if row is not None and new == row and level == row_level:
                 fresh_cell = True
@@ -549,7 +549,7 @@ def _hwp_text(body: bytes) -> str:
     return "".join(out).encode("utf-16-le", "surrogatepass").decode("utf-16-le", "replace").strip("\n")
 
 
-# ── HTML, 이메일 ────────────────────────────────────────
+# ── HTML and email ──────────────────────────────────────
 
 class _HTMLText(HTMLParser):
     _BLOCK = {"p", "div", "br", "tr", "li", "h1", "h2", "h3", "h4", "h5", "h6", "table", "section", "article", "option", "title"}
@@ -629,16 +629,16 @@ def _eml(data: bytes, depth: int = 0) -> Document:
         content = body.get_content()
         out += ["", _html_text(content) if body.get_content_subtype() == "html" else content]
     for part in message.iter_attachments():
-        name = part.get_filename() or "첨부파일"
+        name = part.get_filename() or "attachment"
         suffix = Path(name).suffix.lower()
         payload = part.get_payload(decode=True)
         if payload is None or suffix not in SUPPORTED or not suffix or suffix == ".eml" and depth >= 3:
-            warnings.append(f"첨부파일을 읽지 못했습니다: {name}")
+            warnings.append(f"Could not read an attachment: {name}")
             continue
         try:
             inner = _eml(payload, depth + 1) if suffix == ".eml" else read_bytes(payload, suffix)
         except UnsupportedFile as e:
-            warnings.append(f"첨부파일을 읽지 못했습니다: {name} ({e})")
+            warnings.append(f"Could not read an attachment: {name} ({e})")
             continue
         out += ["", f"[{name}]", inner.text]
         warnings += [f"{name}: {w}" for w in inner.warnings]

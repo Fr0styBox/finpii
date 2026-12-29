@@ -1,4 +1,4 @@
-"""이커머스 문서. 모든 값은 지어낸 것이다."""
+"""E-commerce documents. All values are made up."""
 import pytest
 
 from finpii import scan

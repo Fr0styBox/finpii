@@ -1,4 +1,4 @@
-"""영어 문서에서 놓치던 값. 이름과 번호는 모두 지어냈다."""
+"""Values that used to be missed in English documents. All names and numbers are made up."""
 import time
 
 import pytest

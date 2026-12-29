@@ -1,4 +1,4 @@
-"""영국 규칙 묶음."""
+"""Rules for the United Kingdom."""
 from __future__ import annotations
 
 import re

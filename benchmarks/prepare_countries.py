@@ -1,15 +1,15 @@
-"""미국, 영국, 싱가포르 문서로 개발용과 평가용을 만든다. 평가용은 나라마다 10,000건이다.
+"""Build development and test sets from US, UK and Singapore documents. Each test set has 10,000 documents.
 
-데이터
-  미국            https://huggingface.co/datasets/nvidia/Nemotron-PII (CC BY 4.0): data/train, data/test 가운데 locale이 us인 문서
-  영국, 싱가포르  https://huggingface.co/datasets/ai4privacy/pii-masking-openpii-1.5m (CC BY 4.0): 영어이고 region이 GB, SG인 문서
+Data
+  US             https://huggingface.co/datasets/nvidia/Nemotron-PII (CC BY 4.0): documents in data/train and data/test with locale us
+  UK, Singapore  https://huggingface.co/datasets/ai4privacy/pii-masking-openpii-1.5m (CC BY 4.0): English documents with region GB or SG
 
-OpenPII의 고유번호는 형식에 맞지 않는 무작위 글자라서, 검증번호가 맞는 지어낸 번호로 바꾼다. 다른 값과 문장은 그대로 둔다.
-  영국 SOCIALNUM → NINO,  싱가포르 IDCARDNUM·SOCIALNUM·TAXNUM → NRIC/FIN
-값만 다르고 문장이 같은 문서는 한쪽에만 들어가게 나눈다.
+National IDs in OpenPII are random characters in no valid format, so they are replaced with made-up numbers that pass the check digit. Everything else stays.
+  UK SOCIALNUM → NINO,  Singapore IDCARDNUM, SOCIALNUM, TAXNUM → NRIC/FIN
+Documents with the same sentences and different values go into only one of the two sets.
 
-  uv run --with pyarrow python benchmarks/prepare_countries.py nemotron_train.parquet nemotron_test.parquet openpii.jsonl 출력폴더
-openpii.jsonl은 한 줄에 {"region", "text", "spans"} 하나씩이다 (원본의 source_text, privacy_mask).
+  uv run --with pyarrow python benchmarks/prepare_countries.py nemotron_train.parquet nemotron_test.parquet openpii.jsonl OUTPUT_FOLDER
+openpii.jsonl has one {"region", "text", "spans"} per line (source_text and privacy_mask in the original).
 """
 import ast
 import json
@@ -70,7 +70,7 @@ def nemotron(path):
 
 def save(name, rows):
     (out / name).write_text(json.dumps(rows), encoding="utf-8")
-    print(name, len(rows), "문서", sum(s["kind"] is not None for r in rows for s in r["spans"]), "개")
+    print(name, len(rows), "documents", sum(s["kind"] is not None for r in rows for s in r["spans"]), "answers")
 
 
 if __name__ == "__main__":
@@ -90,4 +90,4 @@ if __name__ == "__main__":
         rnd.shuffle(docs)
         save(f"{name}_dev.json", [d for d in docs if d["shape"] not in held][:DEV])
         save(f"{name}_test.json", [d for d in docs if d["shape"] in held][:SIZE])
-        print(region, "문서", len(docs), "문장 틀", len(shapes))
+        print(region, "documents", len(docs), "sentence templates", len(shapes))

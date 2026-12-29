@@ -1,4 +1,4 @@
-"""일상어를 이름이나 주소로 잘못 잡지 않는지, 그러면서 이름은 놓치지 않는지 본다."""
+"""Ordinary words should not be taken for names or addresses, and names should still be found."""
 import time
 
 import pytest

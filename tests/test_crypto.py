@@ -1,4 +1,4 @@
-"""주소와 키는 Bitcoin Core, BIP, ERC-55, XRPL, TRON, Solana 문서의 공개 테스트 값이다."""
+"""Addresses and keys are public test values from the Bitcoin Core, BIP, ERC-55, XRPL, TRON and Solana documentation."""
 import pytest
 
 from finpii import Status, scan

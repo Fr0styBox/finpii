@@ -1,11 +1,11 @@
-"""K-PII-Bench로 finpii와 다른 라이브러리를 같은 조건에서 비교한다.
+"""Compare finpii with other libraries on K-PII-Bench under the same conditions.
 
-데이터: https://huggingface.co/datasets/woohyun212/k-pii-bench (CC BY 4.0)
-사용법:
+Data: https://huggingface.co/datasets/woohyun212/k-pii-bench (CC BY 4.0)
+Usage:
   uv run --with ko-pii --with maskingtape python benchmarks/k_pii_bench.py test_track_a.jsonl --domains financial insurance
 
-채점: 유형이 같고 구간이 겹치면 맞힌 것으로 본다. 공백·조사 경계 차이는 감점하지 않는다.
-모든 도구가 지원하는 유형만 비교한다. 정답이 없는 유형의 탐지는 세지 않는다.
+Scoring: right if the type matches and the spans overlap. Differences in spaces or Korean particles are not penalised.
+Only types that every tool supports are compared. Finds of types without answers are not counted.
 """
 import argparse
 import json
@@ -24,10 +24,10 @@ def load_tools(names):
     if "finpii" in names:
         import finpii
         s = finpii.Scanner()
-        tools["finpii (확정)"] = lambda t: [(e.type, e.start, e.end) for e in s.scan(t).confirmed]
-        tools["finpii (확정+의심)"] = lambda t: [(e.type, e.start, e.end) for e in s.scan(t).entities]
+        tools["finpii (confirmed)"] = lambda t: [(e.type, e.start, e.end) for e in s.scan(t).confirmed]
+        tools["finpii (confirmed+suspected)"] = lambda t: [(e.type, e.start, e.end) for e in s.scan(t).entities]
         more = finpii.Scanner(thorough=True)
-        tools["finpii (꼼꼼히)"] = lambda t: [(e.type, e.start, e.end) for e in more.scan(t).entities]
+        tools["finpii (thorough)"] = lambda t: [(e.type, e.start, e.end) for e in more.scan(t).entities]
     if "ko-pii" in names:
         from ko_pii.detect import detect_all
         ko = {"DT_BIRTH": "BIRTH_DATE"}
@@ -79,11 +79,11 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("data")
     ap.add_argument("--domains", nargs="*")
-    ap.add_argument("--per-template", action="store_true", help="같은 틀에서 만든 문서는 한 건만 사용")
+    ap.add_argument("--per-template", action="store_true", help="use only one document per template")
     ap.add_argument("--limit", type=int, default=2000)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--tools", nargs="*", default=["finpii", "ko-pii", "maskingtape"])
-    ap.add_argument("--errors", type=int, default=0, help="finpii 확정 결과의 유형별 오류 예시 수")
+    ap.add_argument("--errors", type=int, default=0, help="number of example errors per type for confirmed finpii results")
     a = ap.parse_args()
     with open(a.data, encoding="utf-8") as f:
         rows = [r for r in map(json.loads, f) if not a.domains or r["domain"] in a.domains]
@@ -91,7 +91,7 @@ def main():
     if a.per_template:
         rows = list({r["template_id"]: r for r in rows}.values())
     rows = rows[:a.limit]
-    print(f"문서 {len(rows)}건")
+    print(f"{len(rows)} documents")
     for name, tool in load_tools(a.tools).items():
         seen = Counter()
 
@@ -101,14 +101,14 @@ def main():
                 s, e = span[1:]
                 print(f"  {kind} {span[0]}: {text[max(0, s-25):s]!r} >>{text[s:e]}<< {text[e:e+20]!r}")
 
-        tp, fp, fn, took, kinds = score(tool, rows, show if a.errors and "의심" not in name else None)
+        tp, fp, fn, took, kinds = score(tool, rows, show if a.errors and "suspected" not in name else None)
         total = prf(tp.total(), fp.total(), fn.total())
-        print(f"\n{name}: P {total[0]:.3f}  R {total[1]:.3f}  F1 {total[2]:.3f}  ({took / len(rows) * 1000:.2f} ms/문서)")
+        print(f"\n{name}: P {total[0]:.3f}  R {total[1]:.3f}  F1 {total[2]:.3f}  ({took / len(rows) * 1000:.2f} ms/document)")
         for t in TYPES:
             p, r, f1 = prf(tp[t], fp[t], fn[t])
-            print(f"  {t:15} P {p:.3f}  R {r:.3f}  F1 {f1:.3f}  (정답 {tp[t] + fn[t]})")
+            print(f"  {t:15} P {p:.3f}  R {r:.3f}  F1 {f1:.3f}  ({tp[t] + fn[t]} answers)")
         other = {k: v for k, v in kinds.items() if k not in TYPES}
-        print("  채점 제외 유형:", other)
+        print("  types not scored:", other)
 
 
 if __name__ == "__main__":

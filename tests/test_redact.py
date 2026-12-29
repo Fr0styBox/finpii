@@ -1,4 +1,4 @@
-"""원본 파일을 가려 저장하는 기능. 값은 모두 지어낸 것이다."""
+"""Saving a masked copy of a file. All values are made up."""
 import io
 import json
 import re
@@ -25,13 +25,13 @@ def masked(data, suffix, **options):
 
 
 def everything(data):
-    """zip 안의 모든 글자. 태그로 나뉜 글자도 이어 붙인다."""
+    """All text in a zip. Text split by tags is joined too."""
     with zipfile.ZipFile(io.BytesIO(data)) as z:
         raw = "\n".join(z.read(n).decode("utf-8", "replace") for n in z.namelist())
     return raw + re.sub(r"<[^>]*>", "", raw)
 
 
-# ── 워드 ──
+# ── Word ──
 
 DOCX = {
     "word/document.xml": f"""<?xml version="1.0"?><w:document {W} xmlns:unused="urn:x" xmlns:r="{R}"><w:body>
@@ -47,11 +47,11 @@ def test_docx_keeps_formatting_and_cleans_hidden_copies():
     result, out = masked(make_zip(DOCX), ".docx")
     body = zipfile.ZipFile(io.BytesIO(out)).read("word/document.xml").decode()
     assert '<w:b/></w:rPr><w:t>성명: [이름]</w:t>' in body and '<w:i/></w:rPr><w:t></w:t>' in body
-    assert " 님 &amp; 가족" in body and 'xmlns:unused="urn:x"' in body  # 고치지 않은 곳은 원문 그대로
+    assert " 님 &amp; 가족" in body and 'xmlns:unused="urn:x"' in body  # places that were not edited stay as they were
     left = everything(out)
     assert not [v for v in ("김서윤", "서윤", "1234-5678", "9999-8888", "example.com", "박도현") if v in left]
     assert {e.text for e in result.confirmed} == {"김서윤", "010-1234-5678"}
-    assert any("보이지 않는 곳" in w for w in result.warnings)
+    assert any("not shown on screen" in w for w in result.warnings)
 
 
 def test_only_chosen_levels_are_masked():
@@ -60,7 +60,7 @@ def test_only_chosen_levels_are_masked():
     assert text == "성명: 김서윤, 주민번호 [주민등록번호]"
 
 
-# ── 엑셀 ──
+# ── Excel ──
 
 def workbook(**more):
     cells = """<row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c><c r="C1" t="s"><v>2</v></c></row>
@@ -95,7 +95,7 @@ def test_xlsx_values_are_gone_from_every_part():
     assert "r:id" not in pivot and 'saveData="0"' in pivot and 'refreshOnLoad="1"' in pivot and '<n v="7"/>' in pivot
     sheet = z.read("xl/worksheets/sheet1.xml").decode()
     assert '<c r="A2" s="4" t="inlineStr"><is><t xml:space="preserve">[이름]</t></is></c>' in sheet
-    assert "<f>IF(A2=" in sheet and 't="shared"' not in sheet  # 기준 칸을 가린 공유 수식은 값만 남긴다
+    assert "<f>IF(A2=" in sheet and 't="shared"' not in sheet  # a shared formula whose base cell was masked keeps only its values
 
 
 def test_xlsx_sheet_names_stay_valid_and_formulas_follow():
@@ -123,7 +123,7 @@ def test_real_workbook_opens_with_openpyxl(tmp_path):
     assert not [v for v in ("려현영", "박도현", "11012345678901") if v in everything((tmp_path / "b.xlsx").read_bytes())]
 
 
-# ── 파워포인트, 한글 ──
+# ── PowerPoint, HWPX ──
 
 def test_pptx_chart_cache_and_comment_authors():
     a = 'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"'
@@ -149,7 +149,7 @@ def test_hwpx_layout_preview_and_order():
     _, out = masked(b.getvalue(), ".hwpx")
     z = zipfile.ZipFile(io.BytesIO(out))
     assert z.infolist()[0].filename == "mimetype" and z.infolist()[0].compress_type == zipfile.ZIP_STORED
-    assert z.read("Contents/section0.xml").count(b"linesegarray") == 2  # 바뀌지 않은 문단의 것만 남는다
+    assert z.read("Contents/section0.xml").count(b"linesegarray") == 2  # only those of unchanged paragraphs are left
     assert not [v for v in ("김서윤", "박도현") if v in everything(out)] and z.read("Preview/PrvImage.png") != b"picture"
 
 
@@ -188,7 +188,7 @@ def test_pdf_masks_the_value_and_keeps_other_pages(tmp_path):
     result = redact_file(f, g, country="us")
     assert f.read_bytes() == before
     assert read_file(g).text.strip() == "Interest rates may change."
-    assert result.text == read_file(f).text and any("그림" in w for w in result.warnings)
+    assert result.text == read_file(f).text and any("pictures" in w for w in result.warnings)
     page = pdfium.PdfDocument(g)[0]
     assert page.get_size() == (612, 792)
     bitmap = page.render(scale=1, grayscale=True)
@@ -198,7 +198,7 @@ def test_pdf_masks_the_value_and_keeps_other_pages(tmp_path):
     assert widths["이름"] > 50 and widths["번호"] > 60 and widths["뒤"] < 30
 
 
-# ── 텍스트 ──
+# ── Text ──
 
 @pytest.mark.parametrize("encoding", ["utf-8", "utf-8-sig", "cp949", "utf-16"])
 def test_text_keeps_its_encoding_and_line_ends(encoding):
@@ -222,7 +222,7 @@ def test_html_text_links_and_attributes():
     assert not [v for v in ("1234", "9999", "example.com", "2222") if v in text]
 
 
-# ── 안전장치 ──
+# ── Safeguards ──
 
 def test_never_overwrites(tmp_path):
     f, g = tmp_path / "a.txt", tmp_path / "b.txt"
@@ -271,7 +271,7 @@ def test_cli_output(tmp_path, capsys):
     f, g = tmp_path / "a.txt", tmp_path / "b.txt"
     f.write_text("성명: 김서윤", encoding="utf-8")
     assert main([str(f), "-o", str(g)]) == 0
-    assert "저장함" in capsys.readouterr().out and g.read_text(encoding="utf-8") == "성명: [이름]"
+    assert "Saved: " in capsys.readouterr().out and g.read_text(encoding="utf-8") == "성명: [이름]"
     with pytest.raises(SystemExit):
         main([str(f), "-o", str(g)])
 

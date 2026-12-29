@@ -1,6 +1,6 @@
 # finpii
 
-[English](https://github.com/datakim/finpii/blob/main/README.md) · [PyPI](https://pypi.org/project/finpii/) · [기여하기](https://github.com/datakim/finpii/blob/main/CONTRIBUTING.md)
+[English](https://github.com/datakim/finpii/blob/main/README.md) · [PyPI](https://pypi.org/project/finpii/) · [기여하기](https://github.com/datakim/finpii/blob/main/CONTRIBUTING.ko.md)
 
 **문서 속 개인정보를 찾아, 얼마나 민감한지 1~3등급으로 나누고, 가려 주는 Python 라이브러리입니다.**
 
@@ -139,7 +139,7 @@ r.warnings     # 스캔한 쪽이나 그림처럼 읽지 못한 부분
 redact_file("대출신청서.pdf", "대출신청서-가림.pdf")   # 서식은 그대로, 개인정보만 가려서 저장
 ```
 
-명령줄에서도 쓸 수 있습니다.
+명령줄에서도 쓸 수 있습니다. 안내와 오류 메시지는 영어로 나오고, 한국 문서의 항목 이름과 이유는 한국어로 나옵니다.
 
 ```bash
 finpii 고객목록.xlsx                    # 찾은 항목과 등급 목록
@@ -343,7 +343,7 @@ finpii 상담기록.txt --thorough --mode hybrid --llm ollama/qwen3.5:9b
 
 - **놓치거나 잘못 찾은 예를 알려 주세요.** 가장 큰 도움이 됩니다. [이슈 남기기](https://github.com/datakim/finpii/issues/new/choose)
 - **이런 도움을 기다립니다:** 이름·주소 재현율 높이기, 새 나라(일본, EU 등) 규칙, 등급 근거 검토, 스캔 문서 글자 인식
-- 시작하는 방법은 [기여 안내](https://github.com/datakim/finpii/blob/main/CONTRIBUTING.md)에 있습니다.
+- 시작하는 방법은 [기여 안내](https://github.com/datakim/finpii/blob/main/CONTRIBUTING.ko.md)에 있습니다.
 
 **이슈와 테스트에 실제 개인정보를 넣지 마세요.** 지어낸 값으로 바꿔 주세요.
 

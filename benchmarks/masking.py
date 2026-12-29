@@ -1,15 +1,15 @@
-"""개인정보가 얼마나 가려지는지 잰다. README의 성능 표는 이 파일로 만든다.
+"""Measure how much personal data gets masked. The Korean and finance results in the README come from this file.
 
   uv run --with ko-pii --with maskingtape python benchmarks/masking.py ko test_track_a.jsonl
-  uv run python benchmarks/masking.py en en_test.json          # prepare_gretel.py로 만든 파일
+  uv run python benchmarks/masking.py en en_test.json          # file made by prepare_gretel.py
 
-지표
-  가려짐   정답 값의 글자가 하나도 빠짐없이 가려진 비율. 유형은 달라도 된다 (문서를 가리는 것이 목적이므로).
-  찾음     유형까지 맞게 찾은 비율(재현율). 구간이 겹치면 맞힌 것으로 본다.
-  정밀도   찾은 것 중 정답과 유형이 맞는 비율. 정답에 라벨이 빠진 값도 오탐으로 센다.
-  과잉     개인정보가 아닌데 가려진 글자가 문서 전체에서 차지하는 비율
-한국어는 K-PII-Bench 평가용 전체를 쓰고, 문장 틀이 49개뿐이라 틀마다 평균을 낸 값도 함께 적는다.
-영어 정답 가운데 '[Phone Number]' 같은 빈칸 표시와 숫자가 없는 번호는 실제 값이 아니라서 뺀다.
+Measures
+  masked     share of answers with every character masked. The type may differ, since the aim is to mask the document.
+  found      share found with the right type (recall). Overlapping spans count.
+  precision  share of finds that match an answer and its type. Values missing from the answers also count as false alarms.
+  excess     share of the whole text that was masked without being personal data
+For Korean this uses the whole K-PII-Bench test set. It has only 49 sentence templates, so the average per template is shown too.
+Placeholders such as '[Phone Number]' and numbers without digits are left out of the English answers, because they are not real values.
 """
 import argparse
 import json
@@ -79,14 +79,14 @@ else:
     import finpii
     base, more = finpii.Scanner("us"), finpii.Scanner("us", thorough=True)
     spans = lambda es: [(e.type, e.start, e.end) for e in es]
-    tools = {"finpii (확정)": lambda t: spans(base.scan(t).confirmed), "finpii (확정+의심)": lambda t: spans(base.scan(t).entities),
-             "finpii (꼼꼼히)": lambda t: spans(more.scan(t).entities)}
-print(f"문서 {len(data):,}건" + (f", 문장 틀 {len({r['template_text'] for r in data})}개" if ko else ""))
+    tools = {"finpii (confirmed)": lambda t: spans(base.scan(t).confirmed), "finpii (confirmed+suspected)": lambda t: spans(base.scan(t).entities),
+             "finpii (thorough)": lambda t: spans(more.scan(t).entities)}
+print(f"{len(data):,} documents" + (f", {len({r['template_text'] for r in data})} sentence templates" if ko else ""))
 for name, tool in tools.items():
     m = measure(tool, data, ko)
     n, tp, fp = m["seen"].total(), m["hit"].total(), m["wrong"].total()
     p, r = tp / (tp + fp), tp / n
-    print(f"\n{name}: 가려짐 {m['covered'].total() / n:.3f}" + (f" (틀 평균 {m['macro']:.3f})" if ko else "")
-          + f"  찾음 {r:.3f}  정밀도 {p:.3f}  F1 {2 * p * r / (p + r):.3f}  과잉 {m['over']:.3f}  정답 {n:,}개  {m['ms']:.2f} ms/문서")
+    print(f"\n{name}: masked {m['covered'].total() / n:.3f}" + (f" (average per template {m['macro']:.3f})" if ko else "")
+          + f"  found {r:.3f}  precision {p:.3f}  F1 {2 * p * r / (p + r):.3f}  excess {m['over']:.3f}  {n:,} answers  {m['ms']:.2f} ms/document")
     for k, total in m["seen"].most_common():
-        print(f"  {k:15} 가려짐 {m['covered'][k] / total:.3f}  찾음 {m['hit'][k] / total:.3f}  정밀도 {m['hit'][k] / ((m['hit'][k] + m['wrong'][k]) or 1):.3f}  (정답 {total:,})")
+        print(f"  {k:15} masked {m['covered'][k] / total:.3f}  found {m['hit'][k] / total:.3f}  precision {m['hit'][k] / ((m['hit'][k] + m['wrong'][k]) or 1):.3f}  ({total:,} answers)")

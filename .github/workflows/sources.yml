@@ -1,4 +1,4 @@
-# 매주 인용한 법령이 개정됐는지 확인한다. 바뀌었으면 실패하고, 저장소 주인에게 알림이 간다.
+# Checks every week whether the cited laws have changed. Fails if so, and the repository owner is notified.
 name: sources
 on:
   schedule:

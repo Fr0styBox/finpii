@@ -1,9 +1,9 @@
-"""한국어 낱말이 일상어인지 사람 이름인지 가린다.
+"""Tell whether a Korean word is an ordinary word or a person's name.
 
-두 가지를 견준다.
-  일상어로 풀이되는가  사전의 낱말, 낱말+조사, 낱말+하다·되다, 동사+어미
-  이름으로 흔한가      성을 뗀 두 글자가 실제 이름에 얼마나 쓰이는가
-'이정은'은 '이정+은'으로도 풀이되지만 '정은'이 흔한 이름이라 남기고, '내용은'은 버린다.
+Two things are weighed against each other.
+  Can it be read as an ordinary word?  a dictionary word, word + particle, word + 하다/되다, verb + ending
+  Is it common as a name?              how often the two syllables after the surname are used as a given name
+'이정은' can also be read as '이정+은', but '정은' is a common given name, so it stays. '내용은' (the contents) is dropped.
 """
 from __future__ import annotations
 
@@ -35,7 +35,7 @@ def _noun(w: str) -> bool:
 
 @lru_cache(maxsize=65536)
 def ordinary(word: str) -> bool:
-    """띄어쓰기로 나뉜 한 마디가 일상어로 풀이되는지 본다."""
+    """Check whether one space-separated chunk can be read as ordinary words."""
     if len(word) > 14:
         return False
     if _noun(word) or _DOING.match(word) or word[1:] == "마다" or word[0] in "재각매타차" and len(word) > 2 and word[1:] in _data()[0]:
@@ -60,13 +60,13 @@ def _ending(tail: str, endings: frozenset[str]) -> bool:
 
 
 def strictly_ordinary(word: str) -> bool:
-    """사전에 그대로 있거나, 사전의 낱말에 기본 조사만 붙은 말인지. 앞뒤에 이름 표지가 있을 때 쓴다."""
+    """Is it a dictionary word, with at most a basic particle attached? Used when there is a name cue nearby."""
     nouns = _data()[0]
     return word in nouns or any(word[:i] in nouns and _CORE.match(word, i) for i in range(2, len(word)))
 
 
 def noun_like(name: str) -> bool:
-    """사무용·상담실·경고장처럼 '사전의 낱말+한 글자'로 풀이되는, 이름으로는 드문 말인지."""
+    """Is it a dictionary word plus one syllable, such as 사무용, 상담실 or 경고장, and rare as a name?"""
     return not name.startswith(_TWO_LETTER_SURNAMES) and name_score(name) < 100 and given_count(name) < 3 and _noun(name)
 
 
@@ -75,7 +75,7 @@ def given_count(name: str) -> int:
 
 
 def name_score(name: str) -> float:
-    """성씨의 비율(천분율)과 이름 두 글자가 쓰인 횟수로 얼마나 흔한 이름인지 잰다. 김·이 씨의 흔한 이름은 1000을 넘는다."""
+    """Score how common a name is, from the surname's share (per thousand) and how often the given name is used. Common Kim or Lee names score over 1000."""
     return _data()[6].get(name[0], 0) * _data()[4].get(name[1:], 0) if len(name) == 3 else 0
 
 
@@ -87,7 +87,7 @@ _TWO_LETTER_SURNAMES = ("남궁", "황보", "제갈", "사공", "선우", "서�
 
 
 def everyday(name: str, word: str, cue: bool = False) -> bool:
-    """이름 후보 name이 들어 있는 마디 word가 이름보다는 일상어로 보이는지. cue는 앞뒤에 이름 표지가 있다는 뜻이다."""
+    """Does the chunk word, which contains the candidate name, look more like ordinary words than a name? cue means there is a name cue nearby."""
     if len(name) == 4 and name.startswith(_TWO_LETTER_SURNAMES):
         return False
     score = name_score(name)

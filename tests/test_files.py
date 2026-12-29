@@ -1,4 +1,4 @@
-"""파일에서 텍스트를 뽑는 기능. 값은 모두 지어낸 것이다."""
+"""Extracting text from files. All values are made up."""
 import io
 import struct
 import zipfile
@@ -22,7 +22,7 @@ def make_zip(files):
 
 
 def make_pdf(*pages, catalog="", resources="", extra=()):
-    """글꼴을 넣지 않은 최소한의 PDF. None은 글자가 없는 쪽이다."""
+    """A minimal PDF without embedded fonts. None is a page without text."""
     objects = [f"<</Type/Catalog/Pages 2 0 R{catalog}>>", ""]
     kids = []
     for text in pages:
@@ -54,7 +54,7 @@ def test_docx_paragraphs_and_tables(tmp_path):
                              "word/header1.xml": f"<w:hdr {W}><w:p><w:r><w:t>머리말</w:t></w:r></w:p></w:hdr>", "word/media/a.png": "x"}))
     d = read_file(f)
     assert d.text == "성명: 김민수\n연락처\t010-1234-5678\n머리말"
-    assert "그림 1개" in d.warnings[0]
+    assert "pictures was not read (1 found)" in d.warnings[0]
     assert {e.text for e in scan_file(f).confirmed} == {"김민수", "010-1234-5678"}
 
 
@@ -104,7 +104,7 @@ def test_pdf_text_and_scanned_page_warning(tmp_path):
     f.write_bytes(make_pdf("Name: John Carter, SSN 219-09-9999", None))
     r = scan_file(f, country="us")
     assert {e.type for e in r.confirmed} == {"PERSON", "SSN"}
-    assert "2쪽" in r.warnings[0]
+    assert "page 2." in r.warnings[0]
 
 
 def test_html_and_email():

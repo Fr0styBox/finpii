@@ -1,7 +1,7 @@
-"""표의 열 제목으로 칸의 종류를 알아낸다.
+"""Tell what a cell holds from its column title.
 
-'이름,연락처' 같은 제목 줄 아래의 값은 앞뒤에 라벨이 없어 문장 규칙으로는 찾기 어렵다.
-CSV, 탭으로 나눈 표(엑셀에서 뽑은 텍스트), 세로줄(|)로 나눈 표를 다룬다.
+Values under a header row such as 'name,phone' have no label next to them, so sentence rules rarely find them.
+Handles CSV, tab-separated tables (text taken from Excel) and tables split by vertical bars (|).
 """
 from __future__ import annotations
 
@@ -29,7 +29,7 @@ def _digits(low: int, high: int) -> Callable[[str], bool]:
 _ANY_ID = _shape(r"(?=[^\d]{0,20}\d)[A-Za-z\d][A-Za-z\d_/-]{2,33}")
 _MONEY = _shape(r"[-+]?[₩$£€]?\s?\d[\d,]*(?:\.\d+)?\s?(?:원|만원|억원|USD|KRW|GBP|SGD)?")
 
-# (열 제목, 유형, 값의 모양). 앞에서부터 처음 맞는 것을 쓴다.
+# (column title, type, shape of the value). The first match wins.
 _COLUMNS: tuple[tuple[re.Pattern, str, Callable[[str], bool]], ...] = tuple((re.compile(p, re.I), t, f) for p, t, f in (
     (r"주민(?:등록)?번호|주민번호", "RRN", _digits(7, 13)),
     (r"외국인(?:등록)?번호", "FRN", _digits(7, 13)),
@@ -77,13 +77,13 @@ _COLUMNS: tuple[tuple[re.Pattern, str, Callable[[str], bool]], ...] = tuple((re.
     (r"쿠키(?: ?(?:값|id))?|cookies?|session ?id|세션 ?id", "WEB_TRACE", _shape(r"(?=\S{0,80}\d)\S{8,400}")),
     (r"방문 ?(?:기록|이력|페이지|url)|접속 ?(?:페이지|url)|referr?er", "WEB_TRACE", _shape(r"(?:https?://|/)\S{1,400}")),
 ))
-# 사람에 관한 표일 때만 개인정보가 되는 열. 지점 목록의 위도·경도 같은 것을 확정하지 않는다.
+# Columns that are personal data only in a table about people. Avoids confirming, say, the coordinates of branch offices.
 _ABOUT_PERSON = {"GENDER", "EDUCATION", "FAMILY", "BODY", "HOBBY", "SENSITIVE", "LOCATION", "WEB_TRACE"}
 _MAX_COLUMNS = 200
 
 
 def _cells(line: str, base: int, sep: str) -> list[tuple[int, int]] | None:
-    """칸의 (시작, 끝) 위치. 따옴표로 묶은 칸 안의 구분자는 나누지 않는다."""
+    """(start, end) of each cell. Separators inside quoted cells do not split."""
     out, i, n = [], 0, len(line)
     while True:
         j = i
@@ -117,7 +117,7 @@ def is_title(value: str) -> bool:
 
 
 def _pairs(text: str, cells: list[tuple[int, int]], head: dict) -> list[tuple[int, int]] | None:
-    """'성명 | 홍길동 | 연락처 | 010-...'처럼 제목과 값이 번갈아 나오는 줄이면 (제목, 값) 칸 번호."""
+    """For a line where titles and values alternate, as in '성명 | 홍길동 | 연락처 | 010-...', the (title, value) cell numbers."""
     filled = [i for i, (a, b) in enumerate(cells) if a < b]
     if not head or len(filled) % 2 or any(i in head for i in filled[1::2]) or len(head) * 2 < len(filled):
         return None
@@ -163,9 +163,9 @@ def find_tables(text: str, allowed: set[str], ko: bool) -> Iterator[Match]:
                 continue
         if columns:
             if re.fullmatch(r"[\s|:+-]+", line) and "-" in line:
-                continue  # 마크다운 표의 구분선
+                continue  # separator line of a Markdown table
             cells = _cells(line, base, sep) if sep in line or width == 1 else None
-            # 엑셀은 뒤쪽 빈칸을 적지 않아 행이 제목 줄보다 짧을 수 있다.
+            # Excel leaves out trailing blank cells, so a row can be shorter than the header.
             if cells and (abs(len(cells) - width) <= 1 or sep == "\t" and 2 <= len(cells) < width):
                 again = _header(text, cells)
                 if len(again) < 2:
@@ -181,7 +181,7 @@ def find_tables(text: str, allowed: set[str], ko: bool) -> Iterator[Match]:
                 continue
             cells = _cells(line, base, s)
             head = _header(text, cells) if cells else {}
-            # 열 제목이 하나뿐이면 문장일 수 있어, 모든 칸이 짧을 때만 표로 본다.
+            # A single column title may be a sentence, so treat it as a table only when every cell is short.
             if any(_SENTENCE.search(text[a:b]) for a, b in cells or ()):
                 continue
             if len(head) >= 2 or head and s != "," and all(b - a <= 25 for a, b in cells):

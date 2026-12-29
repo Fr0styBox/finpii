@@ -1,7 +1,7 @@
-"""사람이 쓴 대화(KDPII)에서 규칙만 쓸 때와 AI 모델을 함께 쓸 때를 비교한다.
+"""Compare rules alone with rules plus an AI model on chat written by people (KDPII, in Korean).
 
-데이터: https://zenodo.org/records/10968609 (CC BY 4.0). 20문장씩 묶어 한 문서로 본다.
-같은 종류로 겹치게 찾으면 맞은 것으로, 어떤 정답과도 겹치지 않으면 오탐으로 센다.
+Data: https://zenodo.org/records/10968609 (CC BY 4.0). Every 20 sentences form one document.
+An overlapping find of the same kind counts as right; one that overlaps no answer counts as a false alarm.
 
   python benchmarks/chat_llm.py test.json --llm ollama/qwen3.5:9b --start 1200 --count 1200
 """
@@ -33,15 +33,15 @@ for i in range(0, len(rows), 20):
 
 for thorough, mode in [(False, "rules"), (True, "rules")] + ([(True, "hybrid"), (False, "llm"), (True, "llm")] if a.llm else []):
     scanner = Scanner(mode=mode, llm=a.llm, thorough=thorough)
-    began, counts = time.time(), {k: [0, 0, 0] for k in ("PERSON", "ADDRESS", "전체")}
+    began, counts = time.time(), {k: [0, 0, 0] for k in ("PERSON", "ADDRESS", "all")}
     for text, gold in docs:
         found = [(e.start, e.end, e.type) for e in scanner.scan(text).entities]
         for kind, n in counts.items():
-            answers = [g for g in gold if g[2] and kind in (g[2], "전체")]
-            mine = [e for e in found if e[2] in MAP.values() and kind in (e[2], "전체")]
+            answers = [g for g in gold if g[2] and kind in (g[2], "all")]
+            mine = [e for e in found if e[2] in MAP.values() and kind in (e[2], "all")]
             n[0] += sum(any(e[0] < g[1] and g[0] < e[1] and e[2] == g[2] for e in mine) for g in answers)
             n[1] += len(answers)
             n[2] += sum(not any(e[0] < g[1] and g[0] < e[1] for g in gold) for e in mine)
-    print(f"{'꼼꼼히' if thorough else '기본'} {mode}  {(time.time() - began) / len(docs):.2f}초/문서")
+    print(f"{'thorough' if thorough else 'default'} {mode}  {(time.time() - began) / len(docs):.2f} s/document")
     for kind, (hit, total, wrong) in counts.items():
-        print(f"  {kind:8} 재현율 {hit / total:.2f} ({hit}/{total})  정밀도 {hit / max(1, hit + wrong):.2f} (오탐 {wrong})")
+        print(f"  {kind:8} recall {hit / total:.2f} ({hit}/{total})  precision {hit / max(1, hit + wrong):.2f} ({wrong} false alarms)")

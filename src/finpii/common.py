@@ -1,4 +1,4 @@
-"""여러 나라가 함께 쓰는 규칙과 검증 함수. 카드, 이메일, 네트워크 주소, 가상자산."""
+"""Rules and check functions shared by several countries: cards, email, network addresses, crypto."""
 from __future__ import annotations
 
 import hashlib
@@ -8,7 +8,7 @@ from datetime import date
 
 from .rules import Check, Context, Rule
 
-# 항목 이름과 값 사이. 'ID: 1', 'id is 1', '**ID:** 1', '"id": "1"', 'ID (1)' 같은 표기를 모두 받는다.
+# Between a label and its value. Accepts 'ID: 1', 'id is 1', '**ID:** 1', '"id": "1"', 'ID (1)' and the like.
 SEP = r"""[\s"'*:=(>|,\\]{0,6}(?:(?:which\s)?(?:is|was|of)\s["'*(]{0,3})?"""
 NUM_L, NUM_R = r"(?<![\dA-Za-z])(?<!\d-)", r"(?![\dA-Za-z])(?!-\d)"
 
@@ -29,7 +29,7 @@ def always(reason: str) -> Check:
 
 
 def birth_check(reason: str) -> Check:
-    """y, m, d 그룹이 실제로 지난 날짜인지 본다."""
+    """Check that the y, m and d groups form a real date in the past."""
     def check(m: re.Match, c: Context):
         y, mo, d = (int(m.group(g)) for g in "ymd")
         years = (y,) if y > 99 else (1900 + y, 2000 + y)
@@ -37,7 +37,7 @@ def birth_check(reason: str) -> Check:
     return check
 
 
-# ── 검증번호 ────────────────────────────────────────────
+# ── Check digits ────────────────────────────────────────
 
 def luhn(d: str) -> bool:
     total = 0
@@ -76,7 +76,7 @@ def base58check(s: str, alphabet: str = _B58) -> bytes | None:
 
 
 def bech32_valid(address: str) -> bool:
-    """비트코인 세그윗 주소의 검증값 (BIP-173, BIP-350)."""
+    """Checksum of a Bitcoin SegWit address (BIP-173, BIP-350)."""
     if address.lower() != address and address.upper() != address:
         return False
     hrp, _, data = address.lower().rpartition("1")
@@ -93,7 +93,7 @@ def bech32_valid(address: str) -> bool:
     return chk == (1 if data[0] == "q" else 0x2BC830A3)
 
 
-# ── 규칙 ────────────────────────────────────────────────
+# ── Rules ───────────────────────────────────────────────
 
 _CARD_LABEL = re.compile(r"(?:카드(?:\s?번호)?(?:은|는)?|card(?:\s?(?:number|no\.?))?(?:\s?is)?)\s?[:]?\s?$", re.I)
 
@@ -207,9 +207,9 @@ def common_rules(lang: str) -> tuple[Rule, ...]:
     )
 
 
-# ── 특정인과 연결되어야 의미가 있는 정보 ────────────────
+# ── Facts that matter only when tied to a person ────────
 
-# 이 유형이 확정되면 주변의 신용·건강 정보를 '특정 개인의 정보'로 본다.
+# Once one of these types is confirmed, nearby credit or health facts are treated as being about that person.
 IDENTITY = {"RRN", "FRN", "PASSPORT", "DRIVER_LICENSE", "PERSON", "PHONE", "EMAIL", "ACCOUNT", "CARD", "CUSTOMER_ID",
             "BIRTH_DATE", "CI", "CUSTOMS_ID", "NRIC", "CPF_NO", "SSN", "ITIN", "HEALTH_ID", "NINO", "NHS_NO", "TAX_ID", "IBAN", "WALLET"}
 
@@ -222,7 +222,7 @@ _GENERAL = {
 
 
 def fact(lang: str, reason: str) -> Check:
-    """특정 개인과 연결된 신용·건강 정보인지 본다. 상품 조건 같은 일반 서술은 버린다."""
+    """Check that a credit or health fact is about a specific person. General statements such as product terms are dropped."""
     after, before = _GENERAL[lang]
     general_note, linked_note, unlinked_note = (
         ("일반 조건일 수 있음", "가까이에 개인을 식별하는 정보가 있음", "누구의 정보인지 불분명") if lang == "ko" else
@@ -230,7 +230,7 @@ def fact(lang: str, reason: str) -> Check:
 
     def check(m: re.Match, c: Context):
         linked = c.near_identity()
-        # 항목 이름과 값 사이에 있는 '최대', 'above' 같은 말도 본다.
+        # Also look at words between the label and the value, such as '최대' (up to) or 'above'.
         if after.match(c.after(14)) or before.search(c.text[max(0, m.start() - 24):c.start]):
             return (False, f"{reason}, {general_note}") if linked else None
         return (True, f"{reason}, {linked_note}") if linked else (False, f"{reason}, {unlinked_note}")

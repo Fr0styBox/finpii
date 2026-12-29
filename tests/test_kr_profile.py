@@ -1,4 +1,4 @@
-"""등급표의 성별, 학력, 가족, 신체, 취미, 신념, 위치, 생체인식, 쿠키 항목."""
+"""Gender, education, family, body, hobbies, beliefs, location, biometrics and cookies in the level table."""
 import time
 
 import pytest

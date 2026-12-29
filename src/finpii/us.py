@@ -1,4 +1,4 @@
-"""미국 규칙 묶음."""
+"""Rules for the United States."""
 from __future__ import annotations
 
 import re
@@ -9,12 +9,12 @@ from .rules import Context, Rule
 
 
 def aba_checksum(d: str) -> bool:
-    """은행 라우팅 번호의 검증번호 (가중치 3, 7, 1)."""
+    """Check digit of a bank routing number (weights 3, 7, 1)."""
     return any(c != "0" for c in d) and sum(int(c) * w for c, w in zip(d, (3, 7, 1) * 3)) % 10 == 0
 
 
 def vin_checksum(vin: str) -> bool:
-    """북미 차대번호의 아홉째 자리 검증값."""
+    """Check digit in the ninth position of a North American VIN."""
     values = dict(zip("ABCDEFGHJKLMNPRSTUVWXYZ", (1, 2, 3, 4, 5, 6, 7, 8, 1, 2, 3, 4, 5, 7, 9, 2, 3, 4, 5, 6, 7, 8, 9)))
     total = sum((int(c) if c.isdigit() else values[c]) * w for c, w in zip(vin, (8, 7, 6, 5, 4, 3, 2, 10, 0, 9, 8, 7, 6, 5, 4, 3, 2)))
     return "0123456789X"[total % 11] == vin[8]
@@ -33,7 +33,7 @@ _TOLL_FREE = {"800", "833", "844", "855", "866", "877", "888", "900"}
 def _ssn(m: re.Match, c: Context):
     d = digits(m.group())
     if d[0] == "9" or d[:3] in ("000", "666") or d[3:5] == "00" or d[5:] == "0000":
-        # 9로 시작하면 ITIN 규칙이 맡는다. 나머지는 발급되지 않는 번호다.
+        # Numbers starting with 9 are left to the ITIN rule. The others are never issued.
         return (False, "labelled as an SSN but this number is never issued") if _ssn_label(c) and not _itin_range(d) else None
     if _ssn_label(c):
         return True, "labelled as a Social Security number"
@@ -57,7 +57,7 @@ def _phone(m: re.Match, c: Context):
     if d[:3] in _TOLL_FREE:
         return None
     if d[0] in "01" or d[3] in "01" or d[1:3] == "11" or d[4:6] == "11":
-        # 실제로는 배정되지 않는 번호다. 라벨이 있을 때만 오타일 수 있다고 보고 남긴다.
+        # These numbers are never assigned. Kept only with a label, as a possible typo.
         return (False, "labelled as a phone number but not a valid US number") if _phone_label(c) else None
     if m.group().isdigit():
         return (True, "labelled as a phone number") if _phone_label(c) else (False, "ten digits like a phone number")
@@ -93,7 +93,7 @@ _STATE = (r"(?:A[KLRZ]|C[AOT]|D[CE]|FL|GA|HI|I[ADLN]|K[SY]|LA|M[ADEINOST]|N[CDEH
           r"Maryland|Massachusetts|Michigan|Minnesota|Mississippi|Missouri|Montana|Nebraska|Nevada|New Hampshire|New Jersey|New Mexico|New York|North Carolina|North Dakota|"
           r"Ohio|Oklahoma|Oregon|Pennsylvania|Rhode Island|South Carolina|South Dakota|Tennessee|Texas|Utah|Vermont|Virginia|Washington|West Virginia|Wisconsin|Wyoming)")
 _SUFFIX = (r"(?:Street|St|Avenue|Ave|Boulevard|Blvd|Road|Rd|Drive|Dr|Lane|Ln|Court|Ct|Place|Pl|Way|Terrace|Ter|Circle|Cir|Parkway|Pkwy|Highway|Hwy|Square|Sq|Trail|Trl|Loop|Plaza|Alley)")
-# 미국 우편공사 접미사 가운데 일반 단어와 겹치는 것. 주소 라벨이나 호수가 함께 있을 때만 쓴다.
+# USPS suffixes that are also ordinary words. Used only with an address label or a unit number.
 _RARE_SUFFIX = (r"(?:Bridge|Brook|Burg|Bypass|Canyon|Cape|Center|Cliffs?|Club|Common|Corners?|Course|Cove|Creek|Crescent|Crest|Crossing|Crossroad|Dale|Dam|Divide|Estates?|"
                 r"Expressway|Extensions?|Falls?|Ferry|Fields?|Flats?|Fords?|Forest|Forges?|Forks?|Fort|Freeway|Gardens?|Gateway|Glens?|Greens?|Groves?|Harbors?|Haven|Heights|Hills?|"
                 r"Hollow|Inlet|Islands?|Isle|Junctions?|Keys?|Knolls?|Lakes?|Landing|Light|Lights|Loaf|Locks?|Lodge|Mall|Manors?|Meadows?|Mews|Mills?|Mission|Motorway|Mountains?|Neck|"

@@ -1,4 +1,4 @@
-"""영국. 전화번호는 드라마용으로 비워 둔 번호, 나머지는 문서의 예시나 지어낸 값이다."""
+"""United Kingdom. Phone numbers are those reserved for drama; the rest are documentation examples or made up."""
 import pytest
 
 from finpii import scan
@@ -11,7 +11,7 @@ def found(text):
 
 @pytest.mark.parametrize("text, expected", [
     ("NI number: SR 12 34 56 C", {("NINO", "SR 12 34 56 C"): "confirmed"}),
-    ("National Insurance QQ123456B", {("NINO", "QQ123456B"): "suspected"}),  # 쓰이지 않는 머리글자
+    ("National Insurance QQ123456B", {("NINO", "QQ123456B"): "suspected"}),  # unused prefix
     ("Ref QQ123456B", {}),
     ("NHS number 943 476 5919", {("NHS_NO", "943 476 5919"): "confirmed"}),
     ("NHS number 943 476 5918", {("NHS_NO", "943 476 5918"): "suspected"}),

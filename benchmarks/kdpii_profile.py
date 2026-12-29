@@ -1,7 +1,7 @@
-"""사람이 쓴 대화(KDPII)에서 종교, 키·몸무게, 학력, 성별을 얼마나 찾는지 잰다.
+"""Measure how much religion, height and weight, education and gender is found in chat written by people (KDPII).
 
-데이터: https://zenodo.org/records/10968609 (CC BY 4.0)
-같은 종류로 겹치게 찾으면 맞은 것으로 센다. 위치, 가족, 취미, 쿠키는 정답이 없어, 찾으면 모두 틀린 것으로 센다.
+Data: https://zenodo.org/records/10968609 (CC BY 4.0)
+An overlapping find of the same kind counts as right. Location, family, hobbies and cookies have no answers, so every find counts as wrong.
 
   python benchmarks/kdpii_profile.py test.json
 """
@@ -17,8 +17,8 @@ TYPES = {*GOLD.values(), "LOCATION", "BIOMETRIC", "FAMILY", "HOBBY", "WEB_TRACE"
 
 with open(sys.argv[1], encoding="utf-8") as f:
     rows = json.load(f)
-print(f"문장 {len(rows):,}건")
-for name, scanner in (("기본", Scanner("kr")), ("꼼꼼히", Scanner("kr", thorough=True))):
+print(f"{len(rows):,} sentences")
+for name, scanner in (("default", Scanner("kr")), ("thorough", Scanner("kr", thorough=True))):
     seen, hit, right, found = Counter(), Counter(), 0, 0
     for r in rows:
         gold = [(GOLD[p["label"]], p["begin"], p["end"]) for p in r["PII_set"] if p["label"] in GOLD]
@@ -29,6 +29,6 @@ for name, scanner in (("기본", Scanner("kr")), ("꼼꼼히", Scanner("kr", tho
             hit[g[0]] += any(same(g, m) for m in mine)
         found += len(mine)
         right += sum(any(same(g, m) for g in gold) for m in mine)
-    print(f"\n{name}: 찾은 {found}건 중 {right}건 맞음 ({right / max(found, 1):.0%})")
+    print(f"\n{name}: {right} of {found} finds are right ({right / max(found, 1):.0%})")
     for kind, total in seen.most_common():
-        print(f"  {kind:10} 찾음 {hit[kind] / total:.0%} ({hit[kind]}/{total})")
+        print(f"  {kind:10} found {hit[kind] / total:.0%} ({hit[kind]}/{total})")

@@ -1,4 +1,4 @@
-"""정책 파일이 스스로 앞뒤가 맞는지 본다. 법령이 바뀌었는지는 tools/check_sources.py가 확인한다."""
+"""Check that the policy files are consistent. Whether a law has changed is checked by tools/check_sources.py."""
 import re
 from datetime import date
 

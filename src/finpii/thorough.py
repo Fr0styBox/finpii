@@ -1,7 +1,7 @@
-"""꼼꼼히 찾기(thorough=True) 규칙.
+"""Rules for thorough mode (thorough=True).
 
-근거가 약해 기본 모드에서는 버리는 후보를 모두 '의심'으로 올린다. 놓치는 것을 줄이는 대신 오탐이 크게 늘어난다.
-확정은 하지 않으며 우선순위가 가장 낮아서, 기본 규칙이 찾은 결과를 바꾸지 않는다.
+Reports weak candidates that the default mode drops, all as suspected. Misses less, but raises many more false alarms.
+Never confirms anything and has the lowest priority, so it does not change what the default rules find.
 """
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ def _maybe(reason: str) -> Check:
 
 
 def _old_date(reason: str) -> Check:
-    """성인이나 청소년의 생일일 수 있는 날짜. 최근 날짜는 업무 날짜로 보고 버린다."""
+    """A date that could be the birthday of an adult or teenager. Recent dates are treated as business dates and dropped."""
     def check(m: re.Match, c: Context):
         g = m.groupdict()
         y, d = int(g["y"]), int(g["d"])
@@ -39,13 +39,13 @@ _ID_KO, _ID_EN = "정체를 알 수 없는 번호", "number of unknown kind"
 
 def _numbers(reason: str) -> tuple[Rule, ...]:
     return (
-        # 숫자가 네 자리 이상 섞인 영숫자 코드와 일곱 자리 이상 번호
+        # codes with four or more digits mixed with letters, and numbers of seven or more digits
         Rule("UNKNOWN_ID", re.compile(r"(?<![\w.,$€£¥₩/-])(?=(?:[A-Za-z-]{0,12}\d){1})(?:[A-Za-z]{1,5}-?)?\d(?:-?[A-Za-z\d]){5,33}(?![\w]|[.,]\d)"),
              lambda m, c: (False, reason) if sum(ch.isdigit() for ch in m.group()) >= 5 and not re.fullmatch(r"(?:19|20)\d{2}-?\d{2}-?\d{2}", m.group()) else None, 3),
     )
 
 
-# ── 한국어 ──────────────────────────────────────────────
+# ── Korean ──────────────────────────────────────────────
 
 def _ko_word(m: re.Match, c: Context) -> str:
     return m.group("v") + re.match(r"[가-힣]{0,12}", c.after(12)).group()
@@ -81,7 +81,7 @@ KOREAN: tuple[Rule, ...] = (
     *_numbers(_ID_KO),
 )
 
-# ── 영어 ────────────────────────────────────────────────
+# ── English ─────────────────────────────────────────────
 
 def _en_name(m: re.Match, c: Context):
     v = m.group("v")

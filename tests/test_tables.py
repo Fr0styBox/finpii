@@ -1,4 +1,4 @@
-"""열 제목으로 칸의 종류를 알아내는 기능과 꼼꼼히 찾기 모드."""
+"""Telling what a cell holds from its column title, and thorough mode."""
 import pytest
 
 from finpii import scan

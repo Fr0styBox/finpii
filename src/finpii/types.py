@@ -6,9 +6,9 @@ from typing import Any, Iterable
 
 
 class Status(str, Enum):
-    CONFIRMED = "confirmed"  # 형식·검증값·문맥 근거가 충분함
-    SUSPECTED = "suspected"  # 사람이나 LLM의 확인이 필요함
-    REJECTED = "rejected"    # LLM이 개인정보가 아니라고 판단함 (지우지 않고 남겨 둠)
+    CONFIRMED = "confirmed"  # enough evidence from format, check digit or context
+    SUSPECTED = "suspected"  # needs a person or an LLM to check
+    REJECTED = "rejected"    # the LLM judged it not to be personal data (kept, not deleted)
 
 
 @dataclass
@@ -16,7 +16,7 @@ class Entity:
     type: str
     start: int
     end: int
-    # repr에서 제외: 로그나 예외 메시지로 원문이 새지 않게 한다.
+    # left out of repr so that the original text does not leak into logs or error messages
     text: str = field(repr=False)
     status: Status
     reason: str
@@ -57,16 +57,16 @@ class Result:
 
     @property
     def level(self) -> int | None:
-        """문서 등급. 등급이 섞이면 가장 높은(숫자가 작은) 등급을 따른다. 의심 항목은 제외."""
+        """Level of the document: the highest one found (smallest number). Suspected items do not count."""
         return min((e.level for e in self.confirmed if e.level), default=None)
 
     @property
     def potential_level(self) -> int | None:
-        """의심 항목이 모두 맞다고 가정했을 때의 문서 등급."""
+        """Level of the document if every suspected item turned out to be right."""
         return min((e.level for e in self.entities if e.level), default=None)
 
     def redact(self, levels: Iterable[int] = (1, 2, 3), include_suspected: bool = True) -> str:
-        """찾은 값을 ``[라벨]``로 바꾼다. 되돌릴 수 없다."""
+        """Replace what was found with ``[label]``. This cannot be undone."""
         wanted = set(levels)
         out, pos = [], 0
         for e in self.entities:

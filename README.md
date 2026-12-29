@@ -138,7 +138,7 @@ finpii statement.pdf --country uk --redact               # print the masked text
 finpii clients.xlsx --country uk -o clients-masked.xlsx   # save a masked copy of the file
 ```
 
-`country` is `kr` (default), `sg`, `uk` or `us`. Command-line messages are in Korean; labels and reasons are in English for `sg`, `uk` and `us`.
+`country` is `kr` (default), `sg`, `uk` or `us`. Messages are in English. Labels and reasons follow the document: Korean for `kr`, English for `sg`, `uk` and `us`.
 
 Scanned pages need OCR first. Old Office formats, password-protected files and distribution-locked HWP files are not supported.
 

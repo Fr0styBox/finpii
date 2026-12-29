@@ -1,9 +1,9 @@
-"""원본 파일의 서식을 살린 채 개인정보를 가려 새 파일로 저장한다.
+"""Save a masked copy of a file with its layout kept.
 
-가린 줄 알았는데 남아 있는 것이 가장 위험하다. 그래서
-- 눈에 보이는 글자뿐 아니라 링크, 변경 기록, 문서 속성, 피벗 캐시처럼 같은 값이 복사되어 있는 곳도 고친다.
-- 다 만든 뒤 다시 읽어, 가린 값이 남아 있으면 저장하지 않고 RedactionError를 낸다.
-- PDF는 가릴 것이 있는 쪽을 그림으로 바꾼다. 글자 위에 상자만 덮으면 글자를 복사할 수 있기 때문이다.
+The worst outcome is a value that looks masked but is still in the file. So:
+- Not only the visible text is changed, but also places that hold copies of it: links, tracked changes, document properties, pivot caches.
+- The finished copy is read again. If a masked value is still there, nothing is saved and RedactionError is raised.
+- PDF pages with something to mask become pictures. With only a box on top, the text underneath could still be copied.
 """
 from __future__ import annotations
 
@@ -31,7 +31,7 @@ REDACTABLE = (TEXT_TYPES | {".html", ".htm", ".pdf", *PIECES}) - {""}
 
 
 class RedactionError(RuntimeError):
-    """가린 값이 결과 파일에 남아 있어 저장하지 않았다."""
+    """A masked value is still in the result, so nothing was saved."""
 
 
 class Edit(NamedTuple):
@@ -40,19 +40,19 @@ class Edit(NamedTuple):
     label: str
 
 
-# 이 유형으로 확정된 값은 문서의 어디에 또 나와도 가린다. 금액이나 날짜는 다른 뜻일 수 있어 뺀다.
+# Values confirmed as one of these types are masked wherever else they appear. Amounts and dates can mean something else, so they are left out.
 _EVERYWHERE = IDENTITY - {"BIRTH_DATE"} | {"SECRET", "WALLET_SECRET", "EMPLOYEE_ID", "ADDRESS", "VEHICLE", "ACCESS_CODE", "BIOMETRIC"}
 _WORD = re.compile(r"[0-9A-Za-z가-힣]")
 _START = re.compile(r"(?<![0-9A-Za-z가-힣])[0-9A-Za-z가-힣]")
 
 
 class _Job:
-    """파일 하나를 가리는 동안 알게 된 값들."""
+    """What has been learned while masking one file."""
 
     def __init__(self, scan: Callable[[str], Result], levels: Iterable[int], include_suspected: bool, dpi: int):
         self.scan, self.levels, self.include_suspected, self.dpi = scan, set(levels), include_suspected, dpi
-        self.values: dict[str, str] = {}   # 어디에 있든 가릴 값: 라벨
-        self.cells: dict[str, str] = {}    # 가린 칸의 값 전체: 라벨 (피벗·차트에 복사된 값을 찾는다)
+        self.values: dict[str, str] = {}   # value to mask wherever it appears: label
+        self.cells: dict[str, str] = {}    # full value of a masked cell: label (used to find copies in pivots and charts)
         self.warnings: list[str] = []
         self.hidden = 0
         self._names: dict[str, str] = {}
@@ -68,7 +68,7 @@ class _Job:
                 self.values.setdefault(v, e.label)
 
     def find(self, text: str) -> list[Edit]:
-        """알고 있는 값이 나오는 곳. 긴 값을 먼저 본다."""
+        """Where known values appear. Longer values first."""
         if not self.values or not text:
             return []
         sizes = sorted({len(v) for v in self.values}, reverse=True)
@@ -92,7 +92,7 @@ class _Job:
         return result, self.merge([Edit(e.start, e.end, e.label) for e in picked], self.find(text))
 
     def side(self, text: str, confirmed_only: bool = False) -> list[Edit]:
-        """본문이 아닌 곳의 글자."""
+        """Text outside the main body."""
         picked = [e for e in self.picked(self.scan(text)) if not confirmed_only or e.status is Status.CONFIRMED] if len(text.strip()) > 1 else []
         self.learn(picked)
         return self.merge([Edit(e.start, e.end, e.label) for e in picked], self.find(text))
@@ -104,7 +104,7 @@ class _Job:
         extra = []
         for e in second:
             i = bisect_right(starts, e.end - 1)
-            # 겹치는 부분은 이미 가리므로 남는 조각만 더한다.
+            # Overlaps are masked already, so add only the pieces that are left.
             pos = e.start
             for k in out[max(0, i - 8):i]:
                 if k.end <= pos:
@@ -117,7 +117,7 @@ class _Job:
         return sorted(out + extra)
 
     def name(self, value: str, label: str) -> str:
-        """시트 이름과 수식처럼 괄호를 쓸 수 없고 서로 달라야 하는 곳에 넣을 말."""
+        """A word for places that cannot hold brackets and must be unique, such as sheet names and formulas."""
         if value not in self._names:
             bare = re.sub(r"\W", "", label)[:20] or "x"
             n = sum(re.fullmatch(re.escape(bare) + r"\d*", x) is not None for x in self._names.values())
@@ -140,7 +140,7 @@ class _Change(NamedTuple):
 
 
 def _changes(pieces: list[Piece], edits: list[Edit], label: Callable[[Edit, tuple], str]) -> list[_Change]:
-    """글자 위치로 적힌 고칠 곳을 파일 속 자리별 새 글자로 바꾼다. 값이 여러 자리에 걸치면 첫 자리에 라벨을 넣는다."""
+    """Turn edits given as text offsets into new text for each slot in the file. If a value spans slots, the label goes into the first."""
     out, k, pos, placed = [], 0, 0, -1
     for s, at in pieces:
         end = pos + len(s)
@@ -166,13 +166,13 @@ def _squeeze(s: str) -> str:
     return re.sub(r"\s", "", s)
 
 
-# ── 텍스트, JSON, HTML ──────────────────────────────────
+# ── Text, JSON, HTML ────────────────────────────────────
 
 def _encode(job: _Job, text: str, encoding: str) -> bytes:
     try:
         return text.encode(encoding)
     except UnicodeEncodeError:
-        job.warnings.append(f"{encoding}로는 라벨을 적을 수 없어 UTF-8로 저장했습니다")
+        job.warnings.append(f"The labels cannot be written in {encoding}, so the file was saved as UTF-8")
         return text.encode("utf-8")
 
 
@@ -186,7 +186,7 @@ def _redact_text(job: _Job, data: bytes, suffix: str) -> tuple[Result, bytes]:
 
 
 def _json(text: str, edits: list[Edit]) -> str:
-    """따옴표 안에서는 값만 바꾸고, 따옴표 없는 숫자는 통째로 문자열로 바꿔 올바른 JSON을 유지한다."""
+    """Inside quotes only the value changes; an unquoted number becomes a string as a whole, so the JSON stays valid."""
     strings = [m.span() for m in re.finditer(r'"(?:[^"\\]|\\.)*"', text)]
     starts = [a for a, _ in strings]
     out: list[tuple[int, int, str]] = []
@@ -232,13 +232,13 @@ def _redact_html(job: _Job, data: bytes, suffix: str) -> tuple[Result, bytes]:
         out += [source[pos:a], quote + escape(new, {'"': "&quot;", "'": "&#39;"} if quote else {}) + quote]
         pos = b
     source = "".join(out) + source[pos:]
-    # 링크 주소, 주석, 스크립트처럼 화면에 보이지 않는 곳
+    # places not shown on screen: link addresses, comments, scripts
     hidden = job.side(source, confirmed_only=True)
     job.hidden += len(hidden)
     return result, _encode(job, _apply(source, hidden), encoding)
 
 
-# ── 워드, 엑셀, 파워포인트, 한글(hwpx) ──────────────────
+# ── Word, Excel, PowerPoint, HWPX ───────────────────────
 
 _TOKEN = re.compile(r"""<!--.*?-->|<!\[CDATA\[.*?\]\]>|<\?.*?\?>|</[^>]*>|<[^>"']*(?:(?:"[^"]*"|'[^']*')[^>"']*)*>""", re.S)
 _ATTRIBUTE = re.compile(r"""([^\s=<>/"']+)\s*=\s*("[^"]*"|'[^']*')""")
@@ -250,14 +250,14 @@ def _plain(s: str) -> str:
 
 
 class _Part:
-    """XML 파트 하나. 고친 곳만 바꾸고 나머지는 원문을 그대로 둔다 (이름공간 접두사가 바뀌면 오피스가 파일을 열지 못한다)."""
+    """One XML part. Only the edits change; the rest stays byte for byte (Office cannot open the file if namespace prefixes change)."""
 
     def __init__(self, raw: bytes, root: Element):
         self.source, self.encoding = decode_as(raw)
         self.root = root
-        self.texts: dict[tuple[int, str], str] = {}         # (요소, text/tail): 새 글자
-        self.attributes: dict[int, dict[str, str | None]] = {}  # 요소: {속성 이름: 새 값. None이면 지운다}
-        self.elements: dict[int, Callable[[str, dict[str, str]], str]] = {}  # 요소: (접두사, 원래 속성) -> 대신 넣을 XML
+        self.texts: dict[tuple[int, str], str] = {}         # (element, text/tail): new text
+        self.attributes: dict[int, dict[str, str | None]] = {}  # element: {attribute name: new value, or None to remove it}
+        self.elements: dict[int, Callable[[str, dict[str, str]], str]] = {}  # element: (prefix, original attributes) -> XML to put in its place
 
     @property
     def changed(self) -> bool:
@@ -313,7 +313,7 @@ class _Part:
                     slot = (id(element), "text")
         text(self.source[pos:])
         if stack or next(order, None) is not None:
-            raise UnsupportedFile("문서 안의 XML을 고칠 수 없습니다")
+            raise UnsupportedFile("The XML inside the document could not be edited")
         return "".join(out).encode(self.encoding)
 
     def _start(self, token: str, element: Element) -> str:
@@ -336,7 +336,7 @@ class _Part:
         return re.sub(r"\s*(/?>)$", lambda m: more + m[1], token)
 
 
-# 본문을 읽을 때는 보지 않지만 사람이 쓴 글자가 들어 있는 요소
+# elements that the reader skips but that hold text written by people
 _WRITTEN = {"t", "delText", "instrText", "delInstrText", "text", "oddHeader", "evenHeader", "firstHeader", "oddFooter", "evenFooter", "firstFooter",
             "stringParam", "lpwstr", "lpstr", "shapeComment", "script"}
 _FORMULA = {"f", "definedName", "formula1", "formula2", "formula", "calculatedColumnFormula", "totalsRowFormula"}
@@ -349,7 +349,7 @@ _CLEAN = {
 _WHITE_PNG = bytes.fromhex("89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de0000000c49444154789c63f8ffff3f0005fe02fe0def46b80000000049454e44ae426082")
 _DROP = re.compile(r"docProps/thumbnail\.\w+|xl/calcChain\.xml|xl/pivotCache/pivotCacheRecords\d*\.xml|_xmlsignatures/.*|xl/printerSettings/.*")
 _DATE = re.compile(r"\d{4}-\d\d-\d\dT")
-_WRITER = "-"  # 작성자 이름 대신 넣는 말
+_WRITER = "-"  # used instead of an author's name
 
 
 class _Office:
@@ -357,8 +357,8 @@ class _Office:
         self.job, self.suffix = job, suffix
         self.k = Package(data)
         self.parts: dict[str, _Part] = {}
-        self.files: dict[str, bytes] = dict(_CLEAN)      # 내용을 통째로 바꿀 파일
-        self.used: set[tuple[int, str]] = set()          # 본문으로 이미 읽은 자리
+        self.files: dict[str, bytes] = dict(_CLEAN)      # files to replace as a whole
+        self.used: set[tuple[int, str]] = set()          # slots already read as main text
 
     def part(self, name: str) -> _Part:
         if name not in self.parts:
@@ -370,7 +370,7 @@ class _Office:
         pieces = PIECES[self.suffix](self.k)
         text = _text(pieces)
         result, edits = self.job.main(text)
-        # 글상자처럼 앞 글자와 붙어 읽히는 자리에서도 아는 값을 찾는다.
+        # Also finds known values where text runs into what precedes it, as in text boxes.
         alone, pos = [], 0
         for s, at in pieces:
             if at:
@@ -383,15 +383,15 @@ class _Office:
         def label(e: Edit, at: tuple) -> str:
             if at[2] == "sheet" or id(at[1]) in plain:
                 value = text[e.start:e.end].strip()
-                self.job.values.setdefault(value, e.label)  # 수식과 표 정의에 있는 같은 이름도 함께 바꾼다
+                self.job.values.setdefault(value, e.label)  # change the same name in formulas and table definitions too
                 return self.job.name(value, e.label)
             return f"[{e.label}]"
 
         changes = _changes(pieces, edits, label)
         sheets = {_plain(at[1].get("name", "")).casefold() for _, at in pieces if at and at[2] == "sheet"}
         for i, c in enumerate(changes):
-            if c.at[2] == "sheet":  # 시트 이름은 비거나 겹치거나 31자를 넘을 수 없다
-                new, n = c.new.strip()[:28] or self.job.name(c.old, "시트"), 1
+            if c.at[2] == "sheet":  # Sheet names cannot be empty, repeated or longer than 31 characters
+                new, n = c.new.strip()[:28] or self.job.name(c.old, "Sheet"), 1
                 while new.casefold() in sheets:
                     n += 1
                     new = f"{c.new.strip()[:28]}{n}"
@@ -416,9 +416,9 @@ class _Office:
         self._verify(out, expected)
         return result, out
 
-    # ── 엑셀 ──
+    # ── Excel ──
     def _table_headers(self) -> dict[Element, tuple[str, Element]]:
-        """엑셀 '표'의 제목 칸과 표 정의 속 열 이름. 둘이 다르면 엑셀이 파일이 손상됐다고 본다."""
+        """Header cells of an Excel table and the column names in its definition. If they differ, Excel reports a damaged file."""
         out: dict[Element, tuple[str, Element]] = {}
         for _, sheet in sheet_parts(self.k):
             tables = [t for t in self._targets(sheet) if re.search(r"tables/[^/]+\.xml$", t) and t in self.k.names]
@@ -445,7 +445,7 @@ class _Office:
             return build
 
         masked: dict[int, _Change] = {}
-        broken: set[tuple[str, str]] = set()  # 기준 칸을 가려 다른 칸이 참조할 수 없게 된 공유 수식
+        broken: set[tuple[str, str]] = set()  # shared formulas whose base cell was masked, so other cells can no longer refer to it
         for c in changes:
             name, cell, _ = c.at
             masked[id(cell)] = c
@@ -473,13 +473,13 @@ class _Office:
         if "xl/sharedStrings.xml" in self.k.names:
             strings = self.part("xl/sharedStrings.xml")
             for i, si in enumerate(strings.root):
-                # 쓰는 칸을 모두 가렸거나, 지운 칸이 남긴 글자
+                # strings whose cells were all masked, or left behind by deleted cells
                 if all(users.get(i, ())):
                     strings.elements[id(si)] = lambda p, a: f"<{p}si><{p}t></{p}t></{p}si>"
 
-    # ── 한글 ──
+    # ── HWPX ──
     def _layout(self, changes: list[_Change]) -> None:
-        """글자 수가 바뀐 문단의 줄 배치 기록을 지운다. 한글이 열 때 다시 계산한다."""
+        """Remove the line layout of paragraphs whose length changed. Hancom Office works it out again on opening."""
         for name in {c.at[0] for c in changes}:
             parents = {id(child): e for e in self.k.xml(name).iter() for child in e}
             for c in changes:
@@ -491,7 +491,7 @@ class _Office:
                                 self.part(name).elements[id(child)] = lambda p, a: ""
                     e = parents.get(id(e))
 
-    # ── 본문이 아닌 곳 ──
+    # ── Outside the main text ──
     def _targets(self, name: str) -> list[str]:
         folder, base = posixpath.split(name)
         rels = f"{folder}/_rels/{base}.rels"
@@ -505,7 +505,7 @@ class _Office:
         return target.lstrip("/") if target.startswith("/") else posixpath.normpath(posixpath.join(folder, target))
 
     def _embedded(self) -> None:
-        """차트 원본 엑셀처럼 문서 안에 든 문서"""
+        """Documents inside the document, such as the workbook behind a chart"""
         for name in self.k.names:
             suffix = posixpath.splitext(name)[1].lower()
             if suffix in PIECES and name not in self.files:
@@ -515,7 +515,7 @@ class _Office:
                         result, self.files[name] = inner.run()
                     self.job.hidden += len(self.job.picked(result))
                 except (UnsupportedFile, zipfile.BadZipFile):
-                    self.job.warnings.append(f"문서 안에 든 파일을 가리지 못했습니다: {posixpath.basename(name)}")
+                    self.job.warnings.append(f"Could not mask a file embedded in the document: {posixpath.basename(name)}")
 
     def _rest(self) -> None:
         kinds = set()
@@ -525,16 +525,16 @@ class _Office:
             if re.search(r"\.(?:xml|rels|vml|hpf|rdf)$", name, re.I):
                 self._hidden(name)
             elif re.search(r"\.(?:bin|ole)$", name, re.I) and "printerSettings" not in name:
-                kinds.add("매크로" if "vba" in name.lower() else "내장 개체")
+                kinds.add("macros" if "vba" in name.lower() else "embedded objects")
             elif re.fullmatch(r"Preview/.*\.(?:png|jpe?g|gif|bmp)", name, re.I):
                 self.files[name] = _WHITE_PNG
         if kinds:
-            self.job.warnings.append(f"{', '.join(sorted(kinds))} 안의 글자는 확인하지도 가리지도 못했습니다")
+            self.job.warnings.append(f"Text inside {' and '.join(sorted(kinds))} was neither checked nor masked")
         self._drop()
 
     def _hidden(self, name: str) -> None:
         if name == "xl/sharedStrings.xml":
-            return  # 칸을 읽을 때 이미 처리했다
+            return  # already handled while reading the cells
         root = self.k.xml(name)
         sheet = name.startswith("xl/worksheets/")
         custom = name.startswith("customXml/")
@@ -579,7 +579,7 @@ class _Office:
             self._links(name, root)
 
     def _bare(self, text: str) -> str:
-        """수식과 이름 정의: 따옴표 없는 숫자는 0으로, 나머지는 기호 없는 말로 바꾼다."""
+        """Formulas and defined names: unquoted numbers become 0, the rest a word without symbols."""
         def label(e: Edit) -> str:
             value = text[e.start:e.end]
             quoted = text.count('"', 0, e.start) % 2 or text.count("'", 0, e.start) % 2
@@ -587,7 +587,7 @@ class _Office:
         return _apply(text, self.job.find(text), label)
 
     def _copied(self, name: str, e: Element, where: str, value: str, pieces: list[Piece]) -> None:
-        """차트나 피벗에 복사된 칸의 값. 숫자 자리에는 글자를 넣을 수 없어 0으로 바꾼다."""
+        """Cell values copied into charts and pivots. A number cannot be replaced by text, so it becomes 0."""
         try:
             number = float(value)
         except ValueError:
@@ -638,14 +638,14 @@ class _Office:
                 if bare != value:
                     new[local] = bare
         if tag == "pivotCacheDefinition":
-            new.update({"id": None, "saveData": "0", "refreshOnLoad": "1"})  # 원본 데이터 사본을 버리고 열 때 다시 만들게 한다
+            new.update({"id": None, "saveData": "0", "refreshOnLoad": "1"})  # drop the copy of the source data and have it rebuilt on opening
         if new:
             self.part(name).attributes.setdefault(id(e), {}).update(new)
 
     def _links(self, name: str, root: Element) -> None:
         for e in root:
             target = unquote(e.get("Target", ""))
-            if target.startswith("#") and (new := self._bare(target)) != target:  # 문서 안의 다른 시트로 가는 링크
+            if target.startswith("#") and (new := self._bare(target)) != target:  # links to another sheet in the same document
                 self.part(name).attributes.setdefault(id(e), {})["Target"] = new
             if e.get("TargetMode") != "External" or target.startswith("#"):
                 continue
@@ -674,7 +674,7 @@ class _Office:
             for e in self.k.xml("[Content_Types].xml"):
                 if e.get("PartName", "").lstrip("/") in gone:
                     self.part("[Content_Types].xml").elements[id(e)] = nothing
-        # 인쇄 설정을 가리키는 연결도 지운다.
+        # Also remove relationships that point to printer settings.
         for name in self.k.names:
             if re.match(r"xl/(?:work|chart)sheets/[^/]+\.xml$", name) and any("printerSettings" in t for t in self._targets(name)):
                 for e in self.k.xml(name).iter():
@@ -685,7 +685,7 @@ class _Office:
         out = io.BytesIO()
         with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
             seen = set()
-            for info in self.k.zip.infolist():  # 순서와 압축 방식을 지킨다 (hwpx는 mimetype이 맨 앞에 압축 없이 있어야 한다)
+            for info in self.k.zip.infolist():  # Keep the order and compression (hwpx needs mimetype first and uncompressed)
                 name = info.filename
                 if name in seen or name in self.gone:
                     continue
@@ -702,19 +702,19 @@ class _Office:
             k = Package(data)
             with k.zip:
                 if _squeeze(_text(PIECES[self.suffix](k))) != _squeeze(expected):
-                    raise RedactionError("저장한 파일을 다시 읽었더니 예상과 달라 저장하지 않았습니다")
+                    raise RedactionError("Nothing was saved: the masked copy did not read back as expected")
                 for name in k.names:
                     if re.search(r"\.(?:xml|rels|vml|hpf|rdf)$", name, re.I):
-                        # 속성에 있는 숫자는 좌표나 번호가 우연히 같은 것일 수 있어 뺀다.
-                        # 공유 문자열은 쓰는 칸이 모두 위의 비교에 들어 있다.
+                        # Numbers in attributes are left out: a coordinate or id can match by chance.
+                        # Cells that use shared strings are all covered by the comparison above.
                         if name in ("[Content_Types].xml", "xl/sharedStrings.xml"):
                             continue
                         strings = [s for e in k.xml(name).iter() if not name.endswith(".rels") or e.get("TargetMode") == "External" or e.get("Target", "").startswith("#")
                                    for s in (e.text, e.tail, *(v for v in e.attrib.values() if not v.isdigit() and not _DATE.match(v))) if s and len(s) > 1]
                         if self.job.find(unquote("\n".join(strings))):
-                            raise RedactionError(f"가린 값이 파일 안에 남아 있어 저장하지 않았습니다 ({name})")
+                            raise RedactionError(f"Nothing was saved: a masked value is still in the file ({name})")
         except (UnsupportedFile, SyntaxError) as e:
-            raise RedactionError(f"가린 파일이 올바르지 않아 저장하지 않았습니다 ({e})") from e
+            raise RedactionError(f"Nothing was saved: the masked copy is not valid ({e})") from e
 
 
 def _redact_office(job: _Job, data: bytes, suffix: str) -> tuple[Result, bytes]:
@@ -723,7 +723,7 @@ def _redact_office(job: _Job, data: bytes, suffix: str) -> tuple[Result, bytes]:
         result, out = office.run()
         for name in office.k.names:
             if re.search(r"(?:media|BinData)/[^/]+\.(?:png|jpe?g|bmp|gif|tiff?|emf|wmf)$", name, re.I):
-                job.warnings.append("그림 속의 글자는 가리지 못했습니다. 그림을 직접 확인하세요")
+                job.warnings.append("Text inside pictures was not masked. Check the pictures yourself")
                 break
     return result, out
 
@@ -737,11 +737,11 @@ def _redact_pdf(job: _Job, data: bytes, suffix: str) -> tuple[Result, bytes]:
         try:
             pdf = pdfium.PdfDocument(data)
         except pdfium.PdfiumError as e:
-            raise UnsupportedFile("PDF를 읽지 못했습니다. 손상되었거나 암호가 걸려 있을 수 있습니다") from e
+            raise UnsupportedFile("Could not read this PDF. It may be damaged or password-protected") from e
         new = pdfium.PdfDocument.new()
         try:
             if pdf.get_formtype() in (raw.FORMTYPE_XFA_FULL, raw.FORMTYPE_XFA_FOREGROUND):
-                job.warnings.append("XFA 양식의 내용은 읽지 못했을 수 있습니다. 결과를 직접 확인하세요")
+                job.warnings.append("This is an XFA form, and some of its content may not have been read. Check the result yourself")
             else:
                 pdf.init_forms()
             pages, places, links = pdf_text(pdfium, pdf)
@@ -787,21 +787,21 @@ def _redact_pdf(job: _Job, data: bytes, suffix: str) -> tuple[Result, bytes]:
             pdf.close()
     check = read_bytes(out.getvalue(), ".pdf").text
     if job.find(check):
-        raise RedactionError("가린 값이 PDF에 남아 있어 저장하지 않았습니다")
+        raise RedactionError("Nothing was saved: a masked value is still in the PDF")
     if pictured:
-        job.warnings.append(f"{pictured}쪽을 그림으로 바꿨습니다. 그 쪽의 글자는 검색하거나 복사할 수 없습니다")
+        job.warnings.append(f"Pages turned into pictures: {pictured}. Their text can no longer be searched or copied")
     return result, out.getvalue()
 
 
 def _has_layers(pdf) -> bool:
-    """켜고 끄는 레이어가 있는 문서인지 본다. 다시 저장하면 압축된 객체도 풀려서 이름이 그대로 보인다."""
+    """Does the document have layers that can be switched on and off? Saving it again unpacks the objects, so the name shows as plain text."""
     copy = io.BytesIO()
     pdf.save(copy)
     return b"/OCProperties" in copy.getbuffer().tobytes()
 
 
 def _looks_different(pdfium, pdf, n: int) -> bool:
-    """쪽을 옮기면 레이어 설정이 빠져, 숨겨 둔 내용이 드러날 수 있다. 옮긴 모습이 원본과 같은지 본다."""
+    """Moving a page drops the layer settings, which can reveal hidden content. Check that the moved page looks the same."""
     moved = pdfium.PdfDocument.new()
     try:
         moved.import_pages(pdf, [n])
@@ -817,7 +817,7 @@ def _looks_different(pdfium, pdf, n: int) -> bool:
 
 
 def _forget_writers(raw, page) -> None:
-    """메모와 형광펜에 남은 작성자 이름을 지운다."""
+    """Clear author names left in comments and highlights."""
     for i in range(raw.FPDFPage_GetAnnotCount(page)):
         annot = raw.FPDFPage_GetAnnot(page, i)
         if annot:
@@ -829,7 +829,7 @@ def _forget_writers(raw, page) -> None:
 
 
 def _draw(pdfium, pdf, page, scale: float, band: int = 512):
-    """쪽을 가로 띠로 나눠 그린다. 선이 수만 개인 쪽을 한 번에 크게 그리면 PDFium이 일부를 말없이 빠뜨리는 일이 있다 (pdf.js 시험 파일 issue12295.pdf)."""
+    """Draw the page in horizontal strips. When a page with tens of thousands of lines is drawn large in one go, PDFium can silently drop some (pdf.js test file issue12295.pdf)."""
     raw = pdfium.raw
     w, h = (max(1, ceil(side * scale)) for side in page.get_size())
     bitmap = pdfium.PdfBitmap.new_native(w, h, raw.FPDFBitmap_BGR)
@@ -847,7 +847,7 @@ def _draw(pdfium, pdf, page, scale: float, band: int = 512):
 
 
 def _picture(pdfium, pdf, page, new, boxes: list, dpi: int) -> None:
-    """쪽을 그림으로 그리고, 가릴 곳을 검게 칠해 새 문서에 붙인다."""
+    """Draw the page as a picture, black out the masked places and add it to the new document."""
     raw = pdfium.raw
     width, height = page.get_size()
     scale = min(dpi / 72, 8000 / max(width, height, 1))
@@ -862,7 +862,7 @@ def _picture(pdfium, pdf, page, new, boxes: list, dpi: int) -> None:
             corners.append((x.value, y.value))
         a, b, c, d = min(p[0] for p in corners), min(p[1] for p in corners), max(p[0] for p in corners), max(p[1] for p in corners)
         last = runs[-1] if runs else None
-        # 같은 줄에서 이어지는 글자는 사이 틈까지 한 번에 칠한다.
+        # Paint characters that follow each other on a line together with the gaps between them.
         small, tall = sorted((d - b, last[3] - last[1])) if last else (0, 0)
         if last and tall <= 1.6 * small and min(d, last[3]) - max(b, last[1]) > 0.7 * small and -small < a - last[2] < 1.5 * small:
             last[:] = [min(last[0], a), min(last[1], b), max(last[2], c), max(last[3], d)]
@@ -881,15 +881,15 @@ def _picture(pdfium, pdf, page, new, boxes: list, dpi: int) -> None:
     bitmap.close()
 
 
-# ── 저장 ────────────────────────────────────────────────
+# ── Saving ──────────────────────────────────────────────
 
 def redact_bytes(scan: Callable[[str], Result], data: bytes, suffix: str, levels: Iterable[int] = (1, 2, 3), include_suspected: bool = True,
                  dpi: int = 200) -> tuple[Result, bytes]:
     suffix = _sniff(data, suffix.lower())
     if suffix in (".hwp", ".eml") or suffix not in REDACTABLE | {""}:
-        hint = " 한글에서 hwpx로 저장한 뒤 다시 시도하세요" if suffix == ".hwp" else ""
-        raise UnsupportedFile(f"{suffix} 파일은 원본 그대로 가릴 수 없습니다.{hint} (지원: {', '.join(sorted(REDACTABLE))})")
-    read_bytes(data, suffix)  # 읽을 수 없는 파일이면 여기서 알기 쉬운 오류를 낸다
+        hint = " Save it as hwpx in Hancom Office and try again." if suffix == ".hwp" else ""
+        raise UnsupportedFile(f"Cannot save a masked copy of {suffix} files.{hint} (supported: {', '.join(sorted(REDACTABLE))})")
+    read_bytes(data, suffix)  # gives a clear error here if the file cannot be read
     job = _Job(scan, levels, include_suspected, dpi)
     how = _redact_pdf if suffix == ".pdf" else _redact_html if suffix in (".html", ".htm") else _redact_office if suffix in PIECES else _redact_text
     for last in (False, False, True):
@@ -898,17 +898,17 @@ def redact_bytes(scan: Callable[[str], Result], data: bytes, suffix: str, levels
             result, out = how(job, data, suffix)
             break
         except RedactionError:
-            # 링크나 메모에서 뒤늦게 알게 된 값이 본문에도 있었을 수 있다. 아는 값을 가지고 처음부터 다시 한다.
+            # A value learned late from a link or comment may also be in the main text. Start over with everything known so far.
             if last or len(job.values) == known:
                 raise
             job.warnings, job.hidden, job.cells = [], 0, {}
         except (zipfile.BadZipFile, SyntaxError, KeyError, IndexError, OSError, ValueError) as e:
             if isinstance(e, UnsupportedFile):
                 raise
-            raise UnsupportedFile(f"{suffix} 파일을 고칠 수 없습니다. 일부가 손상되었을 수 있습니다 ({type(e).__name__})") from e
+            raise UnsupportedFile(f"Could not edit this {suffix} file. Part of it may be damaged ({type(e).__name__})") from e
     result.warnings += job.warnings
     if job.hidden:
-        result.warnings.append(f"화면에 보이지 않는 곳(링크, 변경 기록, 차트 자료 등)에서도 {job.hidden}곳을 가렸습니다")
+        result.warnings.append(f"Also masked in places not shown on screen, such as links, tracked changes and chart data: {job.hidden}")
     return result, out
 
 
@@ -916,13 +916,13 @@ def redact_file(scan: Callable[[str], Result], source: str | Path, output: str |
                 overwrite: bool = False, dpi: int = 200) -> Result:
     source, output = Path(source), Path(output)
     if output.exists() and (output.samefile(source) or not overwrite):
-        raise FileExistsError(f"이미 있는 파일입니다: {output}" if not output.samefile(source) else "원본에 덮어쓸 수 없습니다. 다른 이름을 지정하세요")
+        raise FileExistsError(f"This file already exists: {output}" if not output.samefile(source) else "The original cannot be overwritten. Choose another name")
     data = source.read_bytes()
     kind = _sniff(data, source.suffix.lower())
     if kind != output.suffix.lower():
-        raise ValueError(f"결과 파일의 확장자는 원본과 같아야 합니다: {kind or '(없음)'}")
+        raise ValueError(f"The output needs the same extension as the original: {kind or '(none)'}")
     result, out = redact_bytes(scan, data, source.suffix, levels, include_suspected, dpi)
-    # 쓰다가 멈춰도 반쪽짜리 파일이 남지 않게 한다.
+    # Leaves no half-written file if this is interrupted.
     handle, temporary = tempfile.mkstemp(dir=output.parent, prefix=".finpii-")
     try:
         with os.fdopen(handle, "wb") as f:
