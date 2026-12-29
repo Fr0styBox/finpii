@@ -6,7 +6,7 @@
 
 Measures (types are ignored, because each tool names them differently)
   masked     share of answers with every character masked
-  precision  share of finds that overlap an answer. Overlapping a label that is not scored (city, age, date and so on) also counts as right.
+  precision  share of finds that overlap an answer. Finds that overlap each other count once. Overlapping a label that is not scored (city, age, date and so on) also counts as right.
           Dates, organisations, URLs and so on from other tools are not counted as false alarms, because the data has no answers for them or marks them differently. For finpii everything counts.
 Other tools run in the setup that favours them most, with every rule for the country turned on.
 """
@@ -111,6 +111,17 @@ def privacy_filter(country):
 TOOLS = {"finpii": finpii_tools, "presidio": presidio, "datafog": datafog, "scrubadub": scrubadub, "piigex": piigex, "redacta": redacta, "privacy-filter": privacy_filter}
 
 
+def merge(pred):
+    """Join overlapping finds. Presidio, for example, reports one number as a phone, a bank account and a licence, and that must not count as three errors."""
+    out = []
+    for k, a, b in sorted(pred, key=lambda p: (p[1], -p[2])):
+        if out and a < out[-1][2]:
+            out[-1][2] = max(b, out[-1][2])
+        else:
+            out.append([k, a, b])
+    return out
+
+
 def measure(tool, rows):
     seen, covered, right, wrong = Counter(), Counter(), Counter(), Counter()
     failed = took = 0
@@ -132,9 +143,8 @@ def measure(tool, rows):
             if s["kind"]:
                 seen[s["kind"]] += 1
                 covered[s["kind"]] += all(mask[i] or not t[i].isalnum() for i in range(s["start"], s["end"]))
-        for k, a, b in pred:
-            if k not in SKIP:
-                (right if any(s["start"] < b and a < s["end"] for s in r["spans"]) else wrong)[k] += 1
+        for k, a, b in merge(p for p in pred if p[0] not in SKIP):
+            (right if any(s["start"] < b and a < s["end"] for s in r["spans"]) else wrong)[k] += 1
     return seen, covered, right, wrong, failed, took / len(rows) * 1000
 
 

@@ -37,7 +37,7 @@ We compared finpii with other open-source tools on documents that were not used 
 |---|---|---|---|---|
 | **finpii thorough** | **94.3%** / 99% | **96.9%** / 77% | **93.7%** / 94% | **93.5%** / 94% |
 | **finpii default** | **88.0%** / 99% | **94.3%** / 97% | **78.0%** / 99% | **77.2%** / 99% |
-| [Presidio](https://pypi.org/project/presidio-analyzer/) 2.2.366 | – | 83.2% / 96% | 64.4% / 97% | 71.1% / 98% |
+| [Presidio](https://pypi.org/project/presidio-analyzer/) 2.2.366 | – | 83.2% / 95% | 64.4% / 97% | 71.1% / 97% |
 | [DataFog](https://pypi.org/project/datafog/) 4.12.0 (spaCy) | – | 81.4% / 96% | 65.8% / 97% | 54.8% / 96% |
 | [redacta](https://pypi.org/project/redacta/) 1.4.0 | – | 46.7% / 97% | 37.6% / 99% | 25.7% / 99% |
 | [piigex](https://pypi.org/project/piigex/) 1.2.0 | – | 26.4% / 98% | 20.9% / 99% | 15.5% / 99% |
@@ -82,7 +82,7 @@ The model finds more than our default mode on the UK and Singapore sets, with si
 |---|---|---|
 | finpii thorough | 87.5% | 42% |
 | **finpii default** | **76.8%** | **68%** |
-| Presidio | 55.6% | 34% |
+| Presidio | 55.6% | 40% |
 | DataFog (spaCy) | 55.2% | 55% |
 
 These documents contain many bare codes from bank messages, and many real names and emails are not labelled in the answers, so true precision is higher than shown for every tool.
@@ -97,7 +97,7 @@ These documents contain many bare codes from bank messages, and many real names 
 
 - Rules were tuned on separate development documents. The US, UK and Singapore test sets were scored once, after the rules were frozen. The Korean and finance sets were also used to score earlier versions.
 - Presidio and DataFog ran with spaCy's `en_core_web_lg`. For Presidio we turned on every rule for the country and, for Singapore, added [presidio-sg-recognizers](https://pypi.org/project/presidio-sg-recognizers/).
-- Precision on Korean text requires the right type. On English text any overlap with a labelled item counts, because tools name types differently. Dates, company names and URLs found by other tools are not counted against them.
+- Precision on Korean text requires the right type. On English text any overlap with a labelled item counts, because tools name types differently. Finds that overlap each other count once. Dates, company names and URLs found by other tools are not counted against them.
 
 **Limits**
 
