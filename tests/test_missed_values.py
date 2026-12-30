@@ -85,3 +85,19 @@ def test_long_text_stays_fast():
     for text in ("John Carter earns " * 5000, "credit score 742 dropped from " * 4000, "credit limit " * 8000, "José García " * 5000, "balance $1" * 8000):
         scan(text, country="us")
     assert time.perf_counter() - start < 30
+
+
+@pytest.mark.parametrize("text", [
+    "license plate: 7ABC123", "license plate 7ABC123", "license plate number 7ABC123", "plate number 7ABC123", "vehicle registration 7ABC123", "vehicle registration: 7ABC123",
+    "plate#: 7ABC123", "plate no. 7ABC123", "license_plate: 7ABC123", "license plate ABC 1234",
+])
+def test_us_license_plates(text):
+    assert [e.type for e in scan(f"Customer John Smith, {text}", country="us").entities] == ["PERSON", "VEHICLE"]
+
+
+@pytest.mark.parametrize("text", [
+    "license plate holder", "license plate fees", "Course registration 2025", "Registration 2025 opens in May", "company registration 04123456", "Event registration: 1234 5678",
+    "steel plate 1234", "steel plate A36 500", "vehicle registration 2025 renewal", "vehicle registration 2025 CA fees", "SEC registration 333-1234", "Plate 12 of the atlas",
+])
+def test_text_that_is_not_a_license_plate(text):
+    assert not scan(text, country="us").entities
