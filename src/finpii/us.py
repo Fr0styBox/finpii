@@ -141,5 +141,5 @@ RULES: tuple[Rule, ...] = (
     Rule("ADDRESS", re.compile(r"(?i:(?:street[\s_\\]*|mailing |home |billing |shipping |postal |residential )?address|resid(?:es?|ing) at|lives? at)[\"'*]{0,3}(?:\s?[:=>][*\"'\s>]{0,6}|\s(?:is |of |at )?)(?P<v>\d{1,6}[A-Z]?,?[ ][A-ZÀ-ÖØ-Þ][\w'’.À-ÿ-]{1,24}(?:[ ][A-ZÀ-ÖØ-Þ][\w'’.À-ÿ-]{1,24}){0,4}(?:,\s(?:Apt|Suite|Unit|Apartment|Appartamento|Apartado)\.?\s\w{1,6})?)"),
          lambda m, c: None if _NOT_STREET.search(m.group("v")) else (True, "labelled as an address"), 28),
     Rule("VEHICLE", re.compile(r"(?<![A-Za-z\d])(?=[A-Z\d]{0,16}[A-Z])[A-HJ-NPR-Z\d]{8}[\dX][A-HJ-NPR-Z\d]{8}(?![A-Za-z\d])"), _vin, 65),
-    Rule("VEHICLE", re.compile(r"(?:license plate|plate)[\s_]?(?:number|no\.?|#)?\s?(?:is\s|[:=]\s?)(?P<v>(?-i:(?=[A-Z -]{0,6}\d)[A-Z\d]{1,4}[ -]?[A-Z\d]{2,4}))(?![A-Za-z\d])", re.I), always("labelled as a license plate"), 65),
+    Rule("VEHICLE", re.compile(r"(?:license plate|plate|vehicle registration|registration)(?:[\s_]+(?:number|no\.?|#))?\s?(?:is\s|[:=]\s?)?(?P<v>(?-i:(?=[A-Z -]{0,6}\d)[A-Z\d]{1,4}[ -]?[A-Z\d]{2,4}))(?![A-Za-z\d])", re.I), always("labelled as a license plate"), 65),
 )
