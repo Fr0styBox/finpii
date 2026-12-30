@@ -88,6 +88,14 @@ def _routing(m: re.Match, c: Context):
     return False, "labelled as a routing number but the check digit does not match"
 
 
+def _venmo(m: re.Match, c: Context):
+    # A handle needs the @ sign, unless a colon or equals sign separates it from the label.
+    separator = m.group(0)[:m.start("v") - m.start()]
+    if m.group("v").startswith("@") or ":" in separator or "=" in separator:
+        return True, "labelled as a Venmo account"
+    return None
+
+
 _STATE = (r"(?:A[KLRZ]|C[AOT]|D[CE]|FL|GA|HI|I[ADLN]|K[SY]|LA|M[ADEINOST]|N[CDEHJMVY]|O[HKR]|PA|PR|RI|S[CD]|T[NX]|UT|V[AT]|W[AIVY]|"
           r"Alabama|Alaska|Arizona|Arkansas|California|Colorado|Connecticut|Delaware|Florida|Georgia|Hawaii|Idaho|Illinois|Indiana|Iowa|Kansas|Kentucky|Louisiana|Maine|"
           r"Maryland|Massachusetts|Michigan|Minnesota|Mississippi|Missouri|Montana|Nebraska|Nevada|New Hampshire|New Jersey|New Mexico|New York|North Carolina|North Dakota|"
@@ -126,6 +134,9 @@ RULES: tuple[Rule, ...] = (
     Rule("HEALTH_ID", re.compile(r"(?:\bMRN\b|(?:medical record|health plan|patient)[\s_]?(?:number|no\.?|id|#))" + SEP + r"(?P<v>(?=[A-Z-]{0,6}\d)[A-Z\d][A-Z\d-]{3,18}[A-Z\d])(?![A-Za-z\d])", re.I),
          always("labelled as a medical record or health plan number"), 97),
     Rule("ACCOUNT", re.compile(r"(?<![A-Za-z])(?:account|acct)\.?[\s_]?(?:number|no\.?|#)" + SEP + r"(?P<v>\d(?:-?\d){5,16})(?![\d*]|[ -]\d)", re.I), always("labelled as a bank account number"), 89),
+    Rule("ACCOUNT", re.compile(r"(?i:(?<![A-Za-z])venmo(?![A-Za-z])[\"'*]?[\s_]*(?:[:=][\s_]*)?)(?P<v>@?[A-Za-z][A-Za-z0-9_-]{4,29})(?![\w-])"), _venmo, 89),
+    Rule("ACCOUNT", re.compile(r"(?i:(?<![A-Za-z])(?:cash[\s_-]?app|cash\.app)(?![A-Za-z])[\"'*]?[\s_]*(?:[:=][\s_]*)?/?)(?P<v>\$[A-Za-z][A-Za-z0-9]{0,19})(?![\w$-])"), always("labelled as a Cash App account"), 89),
+    Rule("ACCOUNT", re.compile(r"(?i:(?<![A-Za-z])paypal\.me/)(?P<v>[A-Za-z][A-Za-z0-9._-]{2,29})(?![\w.-])"), always("labelled as a PayPal.Me account"), 89),
     Rule("ROUTING_NO", re.compile(r"(?:routing|\bABA\b|\bRTN\b)(?:[\s_]?transit)?[\s_]?(?:number|no\.?|#)?" + SEP + r"(?P<v>\d{9})(?!\d)", re.I), _routing, 102),
     Rule("BUSINESS_NO", re.compile(rf"{NUM_L}\d{{2}}-\d{{7}}{NUM_R}"), lambda m, c: (True, "labelled as an EIN") if _ein_label(c) else None, 88),
     Rule("BUSINESS_NO", re.compile(r"(?i:(?<![A-Za-z])tax(?:payer)?[\s_]?id(?:entification)?(?:[\s_]?(?:number|no\.?|#))?(?: (?:for|of)(?: [\w&'.]+){1,5} is)?)" + SEP + r"(?P<v>[A-Z]?\d{8,9}|\d{2,3}-\d{2,3}-\d{3,4}|\d{2}-\d{6,8})(?![\w-])"),

@@ -85,6 +85,30 @@ Our loans go up to $40,000."""
     assert r.level == 1
 
 
+@pytest.mark.parametrize("text, value", [
+    ("Customer John Smith, Venmo: @john-smith-9", "@john-smith-9"),
+    ("Customer John Smith, Venmo: john-smith-9", "john-smith-9"),
+    ("Customer John Smith, Venmo @john-smith-9", "@john-smith-9"),
+    ("Customer John Smith, Cash App $johnsmith9", "$johnsmith9"),
+    ("Customer John Smith, Cash App: $johnsmith9", "$johnsmith9"),
+    ("Customer John Smith, cash.app/$johnsmith9", "$johnsmith9"),
+    ("Customer John Smith, PayPal.Me/johnsmith9", "johnsmith9"),
+    ("Pay me at https://paypal.me/johnsmith9 today", "johnsmith9"),
+])
+def test_payment_names_are_accounts(text, value):
+    matches = [e for e in scan(text, country="us").entities if e.type == "ACCOUNT"]
+    assert [(e.text, e.status.value) for e in matches] == [(value, "confirmed")]
+
+
+@pytest.mark.parametrize("text", [
+    "Pay us on Venmo", "Pay us on Venmo today", "Pay us on Cash App", "Pay with Cash App",
+    "Venmo us the money", "Cash App fees apply", "PayPal.Me", "See paypal.me for details",
+])
+def test_payment_labels_without_a_name_stay_readable(text):
+    assert scan(text, country="us").entities == []
+    assert scan(text, country="us").redact() == text
+
+
 def test_checksums():
     assert aba_checksum("021000021") and not aba_checksum("021000022") and not aba_checksum("000000000")
     assert vin_checksum("1M8GDM9AXKP042788") and not vin_checksum("1M8GDM9A1KP042788")
