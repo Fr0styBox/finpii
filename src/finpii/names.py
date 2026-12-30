@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+import unicodedata
 from functools import lru_cache
 from pathlib import Path
 from typing import Iterator, Sequence
@@ -10,7 +11,7 @@ from .rules import Match
 
 UP, LOW = "A-ZÀ-ÖØ-ÞĀ-ſ", "a-zß-öø-ÿĀ-ſ"
 WORD = rf"(?:(?:O['’]|D['’]|Mc|Mac)?[{UP}][{LOW}]+)(?:['’-](?:O['’]|Mc|Mac)?[{UP}][{LOW}]+)?"
-LINK = r"(?:bin|binte|bte|binti|s/o|d/o|a/l|a/p|de la|de|del|della|di|da|du|van der|van den|van|von|der|la|le|al|y)"
+LINK = r"(?:bin|binte|bte|binti|s/o|d/o|a/l|a/p|de la|de|del|della|di|ap|ab|da|du|van der|van den|van|von|der|la|le|al|y)"
 _RUN = re.compile(rf"(?<![\w@#$%&/\\'’-])(?:{WORD}|[{UP}]{{2,20}}|[A-Z]\.?)(?:[ ](?:{LINK}[ ])?(?:{WORD}|[{UP}]{{2,20}}|[A-Z]\.?(?![\w]))){{0,7}}(?![\w@/\\&-])")
 
 # Names that more often mean something else. Not treated as a name when alone or at the start of a sentence.
@@ -37,6 +38,16 @@ _SPEAKER = re.compile(r":\s?[\"“'‘]")
 _BEFORE_COMPANY = re.compile(r"(?:company|bank|city|county|town|hotel|brand|firm|product|project|at|in|near) $", re.I)
 
 
+_PLAIN = str.maketrans({"ł": "l", "Ł": "L", "ø": "o", "Ø": "O", "đ": "d", "Đ": "D", "ß": "ss", "æ": "ae", "Æ": "Ae", "œ": "oe", "Œ": "Oe", "ı": "i", "’": "'"})
+
+
+def plain(name: str) -> str:
+    """The name without accents, as it is written in the name lists: 'José' is 'Jose'."""
+    if name.isascii():
+        return name
+    return "".join(c for c in unicodedata.normalize("NFD", name.translate(_PLAIN)) if not unicodedata.combining(c))
+
+
 @lru_cache(maxsize=1)
 def _lists() -> tuple[frozenset[str], frozenset[str]]:
     first, last = (Path(__file__).parent / "names_en.txt").read_text(encoding="utf-8").splitlines()
@@ -52,7 +63,7 @@ class NameRule:
     type, needs_identity, priority = "PERSON", False, 10
 
     def __init__(self, known: frozenset[str], surname_first: frozenset[str], stops: Sequence[re.Pattern], loose: bool = False):
-        self.known, self.surname_first, self.stops, self.loose = known, surname_first, stops, loose
+        self.known, self.surname_first, self.stops, self.loose = frozenset(map(plain, known)), surname_first, stops, loose
         self.priority = 6 if loose else 10
 
     def find(self, text: str, identities: Sequence[tuple[int, int]]) -> Iterator[Match]:
@@ -73,7 +84,7 @@ class NameRule:
         words = [w.group() for w in piece]
         start, end = base + piece[0].start(), base + piece[-1].end()
         first, last = _lists()
-        shape = [w.capitalize() if w.isupper() and len(w) > 2 else w for w in words]
+        shape = [plain(w.capitalize() if w.isupper() and len(w) > 2 else w) for w in words]
         shouting = all(w.isupper() for w in words)
         before, after = text[max(0, start - 40):start], text[end:end + 30]
         cue = bool(_BEFORE.search(before) or _AFTER.match(after))

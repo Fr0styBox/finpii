@@ -143,18 +143,78 @@ def _sure(kind: str, titles: dict) -> bool:
     return kind not in _ABOUT_PERSON or any(v[0] in IDENTITY for v in titles.values())
 
 
-def find_tables(text: str, allowed: set[str], ko: bool) -> Iterator[Match]:
+def _record(text: str, base: int, end: int, sep: str, width: int) -> int:
+    """End of the whole CSV record when a quoted cell holds line breaks. Returns end unchanged when no closing quote fits."""
+    last = end
+    for _ in range(50):
+        if last >= len(text):
+            break
+        last = text.find("\n", last + 1)
+        last = len(text) if last < 0 else last
+        if text.count('"', base, last) % 2 == 0:
+            cells = _cells(text[base:last], base, sep)
+            return last if cells and abs(len(cells) - width) <= 1 else end
+    return end
+
+
+def _csv_header(text: str, line: str, pos: int, width: int) -> bool:
+    """With only one known title, a comma-separated line is a header only if the next line has as many cells and neither reads like a sentence."""
+    end = text.find("\n", pos)
+    end = len(text) if end < 0 else end
+    if text.count('"', pos, end) % 2 and _cells(text[pos:end], pos, ",") is None:
+        end = _record(text, pos, end, ",", width)
+    row = text[pos:end]
+    cells = _cells(row, 0, ",") if row.strip() else None
+    return cells is not None and len(cells) == width and not _loose(line) and not _loose(row)
+
+
+def _loose(line: str) -> bool:
+    """Commas followed by spaces, or "name": "value" as in JSON. Then the line may not be CSV."""
+    return re.search(r",\s", re.sub(r'"[^"]*"', "", line.strip())) is not None or re.search(r'"\s?:', line) is not None
+
+
+def _only_title(text: str, cells: list[tuple[int, int]], head: dict) -> bool:
+    """Is a line with one known title a header row? Values such as names can be any word, so for them the other cells must look like titles too."""
+    others = [text[a:b] for i, (a, b) in enumerate(cells) if i not in head and a < b]
+    if all(k not in IDENTITY and k != "ADDRESS" for k, _, _ in head.values()) or all(t.lower() in ("name", "이름") for _, _, t in head.values()):
+        return False  # 'Name,Status' can list products, and 'Year,Balance' is not about a person
+    strict = {"PERSON", "ADDRESS", "HEALTH", "JOB", "SECRET", *_ABOUT_PERSON}
+    return bool(others) and all(re.search(r"[A-Za-z가-힣]", v) and not re.search(r"\d|[/:]", v) and
+                                (_OTHER_TITLE.search(v) or is_title(v) or not any(k in strict for k, _, _ in head.values())) for v in others)
+
+
+def csv_rows(text: str, sep: str) -> Iterator[list[tuple[int, int]]]:
+    """(start, end) of each cell in each record of a CSV file, without the quotes. Quoted cells can hold separators and line breaks."""
+    field = re.compile(rf'(?:"((?:[^"]|"")*)"|([^{sep}\r\n]*))({sep}|\r?\n|\r|\Z)')
+    pos, row = 0, []
+    while pos <= len(text) and (m := field.match(text, pos)):
+        row.append(m.span(1) if m[1] is not None else m.span(2))
+        if m[3] != sep:
+            yield row
+            row = []
+            if m.end() >= len(text):
+                break
+        pos = m.end()
+
+
+def find_tables(text: str, allowed: set[str], ko: bool, bounds: list[tuple[int, int]] | None = None) -> Iterator[Match]:
+    """bounds collects the position of every cell in comma-separated rows."""
     columns: dict = {}
     sep, width, heads = "", 0, {}
     pos = 0
-    for line in text.split("\n"):
-        base, pos = pos, pos + len(line) + 1
+    while pos <= len(text):
+        base, end = pos, text.find("\n", pos)
+        end = len(text) if end < 0 else end
+        if columns and sep != "|" and text.count('"', base, end) % 2 and _cells(text[base:end], base, sep) is None:
+            end = _record(text, base, end, sep, width)
+        line, pos = text[base:end], end + 1
         side = next((s for s in "\t|" if s in line), "")
         if side:
             row = _cells(line, base, side) or []
             titles = _header(text, row)
             pairs = _pairs(text, row, titles)
-            if pairs:
+            # 'SSN | Status' looks like a title and its value, but no value fits its title, so it may be a header row.
+            if pairs and (any(titles[k][1](text[slice(*row[v])]) for k, v in pairs) or not _only_title(text, row, titles)):
                 for k, v in pairs:
                     (kind, shape, title), (a, b) = titles[k], row[v]
                     if kind in allowed and shape(text[a:b]):
@@ -169,6 +229,8 @@ def find_tables(text: str, allowed: set[str], ko: bool) -> Iterator[Match]:
             if cells and (abs(len(cells) - width) <= 1 or sep == "\t" and 2 <= len(cells) < width):
                 again = _header(text, cells)
                 if len(again) < 2:
+                    if bounds is not None and sep == "," and len(cells) == width and not _loose(line):
+                        bounds += cells
                     for i, (kind, shape, title) in columns.items():
                         if i < len(cells):
                             a, b = cells[i]
@@ -182,9 +244,9 @@ def find_tables(text: str, allowed: set[str], ko: bool) -> Iterator[Match]:
             cells = _cells(line, base, s)
             head = _header(text, cells) if cells else {}
             # A single column title may be a sentence, so treat it as a table only when every cell is short.
-            if any(_SENTENCE.search(text[a:b]) for a, b in cells or ()):
+            if any(_SENTENCE.search(text[a:b]) for i, (a, b) in enumerate(cells or ()) if i not in head):
                 continue
-            if len(head) >= 2 or head and s != "," and all(b - a <= 25 for a, b in cells):
+            if len(head) >= 2 or head and all(b - a <= 25 for a, b in cells) and (s != "," or _only_title(text, cells, head) and _csv_header(text, line, pos, len(cells))):
                 columns = {i: v for i, v in head.items() if v[0] in allowed}
                 heads = head
                 sep, width = s, len(cells)

@@ -4,12 +4,15 @@ from __future__ import annotations
 import re
 
 from .common import SEP, always, common_rules, crypto_facts, digits, fact, facts, valid_date
-from .names import LINK, WORD, NameRule, _lists
+from .names import LINK, WORD, NameRule, _lists, plain
 from .rules import Check, Context, Rule
 
 _WORD, _LINK = WORD, LINK
-NAME = rf"(?:{_WORD}|[A-Z]\.)(?:[ ](?:{_LINK}[ ])?(?:{_WORD}|[A-Z]\.)){{1,4}}"
-_CAPS_NAME = r"[A-Z][A-ZÀ-ÖØ-Þ'-]{1,30}(?:[ ](?:(?:BIN|BINTE|S/O|D/O)[ ])?[A-Z][A-ZÀ-ÖØ-Þ'-]{0,30}){1,4}"
+# A field label that follows a name on the same line, as in 'Name: Alex Wu Phone: 218-…'
+_NEXT_FIELD = (r"(?!(?i:(?:home |work |cell |mobile |contact |e-?mail |street |date of |job |account |member |customer |client )?(?:phone|mobile|tel|telephone|cell|fax|e-?mail|address|birth|dob|ssn|nric|age|gender|sex|account|status|title|"
+               r"position|company|employer|occupation|nationality|passport|contact|id|city|state|country|department|role|relationship|signature|amount|date|number|no\.?)(?: (?:number|no\.?|id|address))?)\s?[:=#])")
+NAME = rf"(?:{_WORD}|[A-Z]\.)(?:[ ]{_NEXT_FIELD}(?:{_LINK}[ ])?(?:{_WORD}|[A-Z]\.)){{1,4}}"
+_CAPS_NAME = r"[A-ZÀ-ÖØ-Þ][A-ZÀ-ÖØ-Þ'-]{1,30}(?:[ ](?:(?:BIN|BINTE|S/O|D/O)[ ])?[A-ZÀ-ÖØ-Þ][A-ZÀ-ÖØ-Þ'-]{0,30}){1,4}"
 
 # Surname first, as in 'Carter, John A.'. Used in name fields only.
 _LAST_FIRST = rf"(?:{_WORD}(?:[ ]{_WORD})?,[ ]?{_WORD}|[A-ZÀ-ÖØ-Þ][A-ZÀ-ÖØ-Þ'-]{{1,30}}(?:[ ][A-ZÀ-ÖØ-Þ'-]{{2,30}})?,[ ]?[A-ZÀ-ÖØ-Þ][A-ZÀ-ÖØ-Þ'-]{{1,30}})(?:[ ][A-Z]\b\.?)?"
@@ -50,6 +53,47 @@ def _in_arrears(m: re.Match, c: Context):
     return False, "arrears or default, unclear whose information this is"
 
 
+def _with_digit(reason: str) -> Check:
+    # In password_reset the label is only part of a longer word.
+    return lambda m, c: (True, reason) if re.search(r"\d", m.group("v")) and not (m.group("v")[0] == "_" and c.before(1).isalnum()) else None
+
+
+def _about_subject(reason: str) -> Check:
+    """For verbs such as 'earns' or 'has': the subject must be a person, as in 'John Carter earns'. 'The company makes' and 'applicants who earn' are dropped."""
+    def check(m: re.Match, c: Context):
+        before = c.text[max(0, m.start() - 120):m.start()].rsplit("\n", 1)[-1]
+        subject = _SUBJECT.search(before)
+        if not subject or subject["name"] and (_NOT_NAME.search(subject["name"]) or TITLE_WORDS.search(subject["name"])) or _CONDITIONAL.search(before):
+            return None
+        return (True, f"{reason}, a person is identified nearby") if c.identity_in_sentence() else (False, f"{reason}, unclear whose information this is")
+    return check
+
+
+def named(check: Check) -> Check:
+    """For words that are common in general text, such as 'credit limit'. Needs an identifier or a likely name in the same sentence."""
+    def run(m: re.Match, c: Context):
+        start, end = c.sentence()
+        if c.person_in_sentence() or any(_NAMES.find(c.text[start:end], ())):
+            return check(m, c)
+        return None
+    return run
+
+
+def _customer(m: re.Match, c: Context):
+    name = m.group("v")
+    if re.match(r",? ?(?:LLC|L\.L\.C|LLP|LP|Inc|Incorporated|Ltd|Limited|Corp|Corporation|Co|Company|PLC|Pte|GmbH|AG|SA|BV|Group|Holdings|Bank)\b", c.after(20), re.I):
+        return None
+    return None if _NOT_NAME.search(name) or TITLE_WORDS.search(name) or _PLACE.search(name) else (False, "labelled as a customer, may be a company")
+
+
+def _score_change(m: re.Match, c: Context):
+    """Old and new score in one sentence, as in 'dropped from 742 to 680'."""
+    before = c.text[max(0, m.start() - 80):m.start()].rsplit("\n", 1)[-1]
+    if not c.identity_in_sentence() and (_CONDITIONAL.search(before) or re.search(r"\b(?:average|median|mean|typical|national|example|minimum|maximum|if|when)\b[^.\n]{0,40}$", before, re.I)):
+        return None
+    return c.near_identity(), "old or new credit score"
+
+
 def person(reason: str, confirmed: bool = True) -> Check:
     def check(m: re.Match, c: Context):
         return None if _NOT_NAME.search(m.group("v")) else (confirmed, reason)
@@ -59,9 +103,9 @@ def person(reason: str, confirmed: bool = True) -> Check:
 def _last_first(m: re.Match, c: Context):
     last, first = re.split(r",\s?", m.group("v"), maxsplit=1)
     common = _lists()[0]
-    if _NOT_NAME.search(m.group("v")) or " " in last and last.split()[0].capitalize() in common:
+    if _NOT_NAME.search(m.group("v")) or " " in last and plain(last.split()[0].capitalize()) in common:
         return None  # 'John Carter, Texas'
-    return first.split()[0].capitalize() in common, "labelled as a name, surname first"
+    return plain(first.split()[0].capitalize()) in common, "labelled as a name, surname first"
 
 
 # Common first names and Singapore Chinese surnames that hint at a name without a label. Only ever suspected.
@@ -100,9 +144,11 @@ Table Tax Technical Technologies Technology Term Terms Test Third Time Title Too
 January February March April June July August September October November December Monday Tuesday Wednesday Thursday Friday Saturday Sunday Dear Thank Thanks Regards Sincerely Best Kind Subject Hello
 """.split()) + r")\b", re.I)
 
+_NAMES = NameRule(_FIRST, _SURNAME_FIRST, (TITLE_WORDS, _PLACE, _NOT_NAME))
+
 
 MONTHS = {m: i + 1 for i, m in enumerate("jan feb mar apr may jun jul aug sep oct nov dec".split())}
-_DOB = r"(?:date[\s_\\]*of[\s_\\]*birth|birth[\s_\\]?date|\bD\.?O\.?B\b\.?|\bborn(?:\son)?)[\"”*]{0,2}(?:\s(?:means|being)\s|\s?\(e\.g\.,?\s)?" + SEP
+_DOB = r"(?:date[\s_\\]*of[\s_\\]*birth|birth[\s_\\]?da(?:te|y)|\bD\.?O\.?B\b\.?|\bborn(?:\son)?)[\"”*]{0,2}(?:\s(?:means|being)\s|\s?\(e\.g\.,?\s)?" + SEP
 
 
 def _birth(m: re.Match, c: Context):
@@ -158,6 +204,12 @@ def english_rules(currency: str, plain_number: str, *, credit_score: str = r"\d{
     def f(kind: str, reason: str, *patterns: str) -> list[Rule]:
         return facts("en", kind, reason, *patterns)
 
+    def only(kind: str, reason: str, check: Check, *patterns: str) -> list[Rule]:
+        return [Rule(kind, re.compile(p, re.I), check, 40, needs_identity=True) for p in patterns]
+
+    score_label = r"(?:credit (?:score|rating)|FICO(?: score)?|VantageScore|(?:experian|equifax|transunion|clearscore|credit bureau|CBS) (?:credit )?(?:score|rating))"
+    changed = r"(?:went|dropped|fell|declined|slipped|decreased|rose|increased|improved|climbed|jumped|moved|changed|down|up)"
+
     return (
         *common_rules("en"),
         Rule("PERSON", re.compile(
@@ -193,7 +245,8 @@ def english_rules(currency: str, plain_number: str, *, credit_score: str = r"\d{
         Rule("PERSON", re.compile(rf"(?<![A-Za-z])(?P<v>{NAME})(?=,? (?:\([^()\n]{{1,30}}\),? )?(?:residing at|who resides|an individual|born (?:on|in)|aged? \d))"), person("described as an individual"), 51),
         Rule("PERSON", re.compile(rf"(?:[Bb]etween|BETWEEN|[Aa]nd|AND|[Bb]y)[\s:]{{1,4}}(?P<v>{NAME})(?=,? \((?:the |hereinafter|[\"“]))"), person("party to an agreement", False), 30),
         Rule("PERSON", re.compile(rf"(?i:(?:regards|sincerely|faithfully|thank you|thanks|respectfully|cheers|truly),?)[ \t]*\n\s{{0,4}}(?P<v>{NAME})(?=[ \t]*(?:\n|$))"), person("name in a signature"), 50),
-        NameRule(_FIRST, _SURNAME_FIRST, (TITLE_WORDS, _PLACE, _NOT_NAME)),
+        _NAMES,
+        Rule("PERSON", re.compile(rf"(?i:(?<![A-Za-z])(?:customer|client|member|account holder)[\"'*]{{0,3}}\s?:[*\"'\s]{{0,6}})(?P<v>{NAME}|{_CAPS_NAME})(?![A-Za-z])"), _customer, 9),
 
         # Phone numbers with a clear label but not in this country's format: foreign or mistyped numbers.
         Rule("PHONE", re.compile(rf"(?i:(?<![A-Za-z])(?:tele?phone|phone|mobile|cell|tel|fax|whatsapp|hotline|call(?:ing)?|text(?:ing)?|dial(?:ling|ing)?|ring|contact|reach(?:ed)?)(?![A-Za-z])[^\d\n+(@]{{0,24}})(?P<v>{_PHONE_SHAPE})(?![\w@]|[-.]\d)"),
@@ -203,7 +256,9 @@ def english_rules(currency: str, plain_number: str, *, credit_score: str = r"\d{
              _loose_phone("looks like a phone number"), 11),
         Rule("ACCOUNT", re.compile(r"(?i:(?<![A-Za-z])(?:account|acct|a/c)\.?[\s_]?(?:numbers?|no\.?|#)(?:(?: [a-z]+){1,6} is| (?:such as|like))?)" + SEP + r"(?P<v>(?=(?:[A-Z -]{0,6}\d){6})[A-Z]{0,2}\d[\dA-Z]{1,20}(?:[ -][\dA-Z]{1,7}){0,8})(?![\w*]|-\w)"),
              lambda m, c: (True, "labelled as an account number") if sum(ch.isdigit() for ch in m.group("v")) >= 6 else None, 80),
-        Rule("DRIVER_LICENSE", re.compile(r"(?i:driv(?:er|ing)['’]?s?[\s_\\-]*licen[sc]e(?:[\s_]*(?:card|numbers?|no\.?|data|details|#))?)" + SEP + r"(?P<v>(?=[A-Z .-]{0,8}\d)[A-Z\d][A-Z\d]{2,17}(?:[ .-][A-Z\d]{2,8}){0,4})(?![A-Za-z\d])"),
+        Rule("ACCOUNT", re.compile(r"(?<![A-Za-z])(?:(?:bank|checking|savings|current|deposit|settlement) )?(?:account|acct|a/c)[ :#]{1,3}(?P<v>\d{8,17})(?![\w*]|[ -]\d)", re.I),
+             lambda m, c: (False, "number after the word account"), 45),
+        Rule("DRIVER_LICENSE", re.compile(r"(?i:driv(?:er|ing)['’]?s?[\s_\\-]*licen[sc]e(?:[\s_]*(?:card|numbers?|no\.?|data|details|#))?)" + SEP + r"(?P<v>(?=[A-Z .-]{0,8}\d)(?:[A-Z]{2} (?=[A-Z]?\d))?[A-Z\d][A-Z\d]{2,17}(?:[ .-][A-Z\d]{2,8}){0,4})(?![A-Za-z\d])"),
              lambda m, c: (False, "labelled as a driving licence") if sum(ch.isdigit() for ch in m.group("v")) >= 3 else None, 45),
         Rule("ADDRESS", re.compile(r"(?<![A-Za-z])(?i:(?:street|mailing|home|billing|shipping|delivery|postal|residential|site|property|office|registered|current)[ _]address|address|resid(?:es?|ing) at|lives? (?:at|on)|located at|property at)[\"'*]{0,3}(?:\s?[:=][*\"'\s]{0,6}|\s(?:is |of |at )?)(?P<v>\d{1,6}[A-Z]?,?(?:[ ](?:[A-ZÀ-ÖØ-Þ][\w'’.À-ÿ-]{0,24}|\d{1,4}(?:st|nd|rd|th)?[A-Z]?)(?![\w:])){1,6})"),
              lambda m, c: (False, "labelled as an address") if re.search(r"[A-Z][a-z]|\b[A-Z]{2,}", m.group("v")) and not re.search(r"\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)", m.group("v")) else None, 13),
@@ -213,18 +268,24 @@ def english_rules(currency: str, plain_number: str, *, credit_score: str = r"\d{
              lambda m, c: (False, "labelled as a postal code"), 12),
 
         Rule("BIRTH_DATE", re.compile(_DOB + r"(?P<v>(?P<d>\d{1,2})\s?[-/. ]\s?(?P<m>\d{1,2})\s?[-/. ]\s?(?P<y>\d{4}|\d{2}))(?!\d)", re.I), _birth, 87),
-        Rule("BIRTH_DATE", re.compile(_DOB + r"(?P<v>(?P<y>\d{4})-(?P<m>\d{1,2})-(?P<d>\d{1,2}))(?!\d)", re.I), _birth, 87),
+        Rule("BIRTH_DATE", re.compile(_DOB + r"(?P<v>(?P<y>\d{4})(?P<s>[-/. ]?)(?P<m>\d{1,2})(?P=s)(?P<d>\d{1,2}))(?!\d)", re.I), _birth, 87),
+        Rule("BIRTH_DATE", re.compile(_DOB + r"(?P<v>(?P<d>\d{2})(?P<m>\d{2})(?P<y>(?:19|20)\d{2}))(?!\d)", re.I), _birth, 86),
         Rule("BIRTH_DATE", re.compile(
             _DOB + r"(?P<v>(?P<d>\d{1,2})(?:st|nd|rd|th)?[\s-](?:of\s)?(?P<mon>jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]{0,6}\.?,?[\s-](?P<y>\d{4}))(?!\d)", re.I), _birth, 87),
         Rule("BIRTH_DATE", re.compile(
             _DOB + r"(?P<v>(?P<mon>jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]{0,6}\.?\s(?P<d>\d{1,2})(?:st|nd|rd|th)?,?\s(?P<y>\d{4}))(?!\d)", re.I), _birth, 87),
 
+        # In quotes, as in JSON: everything up to the closing quote
+        Rule("SECRET", re.compile(r"(?<![A-Za-z])(?:password|passcode|passwd|pin|otp|(?:account|card)[_ -]?pin)[\"']\s?:\s?\"(?P<v>(?=[^\"\n]{0,80}\d)(?:[^\"\\\n]|\\.){4,80})(?=\")", re.I),
+             _with_digit("labelled as a password or code"), 94),
         Rule("SECRET", re.compile(
-            r"(?<![A-Za-z])(?:password|passcode|passwd|PIN|OTP|one[- ]time (?:password|passcode|code)|verification code|security answer)(?: (?:number|code))?[\"'*]{0,3}(?:\s?[:=][\s\"'*]{0,4}|,? (?:which )?is )(?P<v>(?=[!-~]*\d)[!-~]{4,40}?)(?=[.,;\"']{0,2}(?:\s|$))", re.I),
-             always("labelled as a password or code"), 92),
+            r"(?<![A-Za-z])(?:password|passcode|passwd|PIN|OTP|one[- ]time (?:password|passcode|code)|verification code|security answer)(?: (?:number|code))?[\"'*]{0,3}(?:\s?[:=][\s\"'*]{0,4}|,? (?:which )?is )(?P<v>(?![\"'])(?=[!-~]*\d)[!-~]{4,40}?)(?=[.,;\"']{0,2}(?:\s|$|[^\x00-\x7f])|[\"']\s?[,}\]]|,(?=\"[\w -]{1,40}\"\s?:)|\}(?=[,}\]\s]|$))", re.I),
+             _with_digit("labelled as a password or code"), 92),
         Rule("SECRET", re.compile(
-            r"(?<![A-Za-z])(?:(?:account|card)[\s_\\]*pin|accountPin|password|passcode)(?:[\s_\\]*(?:number|code))?" + SEP + r"(?P<v>(?=[!-~]*\d)[!-~]{4,40}?)(?=[.,;:\"')<|]{0,3}(?:\s|$|[<|]))", re.I),
-             always("labelled as a password or PIN"), 91),
+            r"(?<![A-Za-z])(?:(?:account|card)[\s_\\]*pin|accountPin|password|passcode)(?:[\s_\\]*(?:number|code))?" + SEP + r"(?P<v>(?![\"'])(?=[!-~]*\d)[!-~]{4,40}?)(?=[.,;:\"')<|]{0,3}(?:\s|$|[<|]|[^\x00-\x7f])|[\"']\s?[,}\]]|,(?=\"[\w -]{1,40}\"\s?:)|\}(?=[,}\]\s]|$))", re.I),
+             _with_digit("labelled as a password or PIN"), 91),
+        Rule("SECRET", re.compile(r"(?<![A-Za-z])(?:OTP|(?:verification|login|log-in|sign-in|one[- ]time|authentication|confirmation) (?:pass)?code|passcode)(?: is|:)? ?(?P<v>\d{3}[ -]\d{3}|\d{4,8})(?![\d-])", re.I), always("labelled as a one-time code"), 90),
+        Rule("SECRET", re.compile(r"(?<![\w-])(?P<v>\d{3}[ -]?\d{3}|\d{4,8})(?= is your (?:[\w-]+ ){0,3}?(?:OTP|PIN|passcode|(?:verification|login|log-in|sign-in|security|authentication|confirmation|access|one-time|2FA) (?:pass)?code)\b)", re.I), always("one-time code"), 90),
         Rule("ACCOUNT", re.compile(r"(?:\bBBAN\b|\bIBAN\b|account[\s_]?(?:number|no\.?|#))(?:\s?\([A-Za-z ]{2,20}\))?" + SEP + r"(?P<v>[A-Z]{4}\d{8,20})(?![A-Za-z\d])"), always("labelled as a bank account number"), 90),
         Rule("ACCOUNT", re.compile(r"(?<![A-Za-z\d])[A-Z]{4}\d{14}(?![A-Za-z\d])"), lambda m, c: (False, "bank code followed by 14 digits, like a UK account number"), 60),
         Rule("ACCESS_CODE", re.compile(r"(?:gate|door|entry|lobby|building|key ?safe|lock ?box|entrance) (?:access )?(?:code|pin)(?:\s?[:=]\s?| is )(?P<v>[#*]?\d[\d#*]{2,11})", re.I),
@@ -238,12 +299,18 @@ def english_rules(currency: str, plain_number: str, *, credit_score: str = r"\d{
 
         *crypto_facts("en"),
         *f("CREDIT_SCORE", "credit score value",
-           r"(?:credit (?:score|rating)|FICO(?: (?:score )?(?:8|9|10)(?!\d))?(?: score)?|VantageScore(?: [34]\.0)?|(?:experian|equifax|transunion|clearscore|credit bureau|CBS) (?:credit )?(?:score|rating))" + _GAP + rf"(?P<v>{credit_score})(?!\d|[.,]\d)"),
+           r"(?:credit(?:[ _]?score|[ _]rating)|FICO(?: (?:score )?(?:8|9|10)(?!\d))?(?: score)?|VantageScore(?: [34]\.0)?|(?:experian|equifax|transunion|clearscore|credit bureau|CBS) (?:credit )?(?:score|rating))" + _GAP + rf"(?P<v>{credit_score})(?!\d|[.,]\d)"),
+        *only("CREDIT_SCORE", "credit score value", _score_change,
+              rf"{score_label}[^\d\n.;]{{0,30}}\b{changed} (?:[a-z]+ )?from (?P<v>{credit_score})(?= (?:points )?(?:down |up )?to \d)",
+              rf"{score_label}[^\d\n.;]{{0,30}}\b{changed} (?:[a-z]+ )?from \d[\d,]{{2,4}} (?:points )?(?:down |up )?to (?P<v>{credit_score})(?!\d|[.,]\d)",
+              rf"{score_label}{_GAP}\d[\d,]{{2,4}}[ ,(]{{1,3}}(?:down|up|was|previously|formerly)(?: from| at)? (?P<v>{credit_score})(?!\d|[.,]\d)"),
         *f("LOAN", "loan or debt amount",
-           rf"(?:mortgage|(?:home|personal|car|student|renovation|business) loan|loan|overdraft|outstanding (?:balance|debt|amount)|debts?|owes?|card balance){_GAP}(?P<v>{money})"),
+           rf"(?:mortgage|(?:home|personal|car|student|renovation|business) loan|loan|overdraft|outstanding (?:balance|debt|amount)|(?<![A-Za-z])debts?|(?<![A-Za-z])ow(?:es?|ed|ing)|card balance){_GAP}(?P<v>{money})"),
+        *only("LOAN", "credit limit", named(fact("en", "credit limit")), rf"(?:credit|card|overdraft) limit{_GAP}(?P<v>{money})"),
+        *only("LOAN", "debt ratio", named(fact("en", "debt ratio")), r"(?:\bDTI\b|debt[- ]to[- ]income(?: ratio)?|\bTDSR\b|\bMSR\b|credit utili[sz]ation)[^\d\n.;]{0,15}(?P<v>\d{1,3}(?:\.\d{1,2})?\s?%)"),
         *f("DELINQUENCY", "arrears or default",
            r"(?P<v>\d{1,3} (?:days?|months?|weeks?) (?:overdue|past due|late|in arrears))",
-           rf"arrears{_GAP}(?P<v>{money})",
+           rf"(?:arrears|charge[- ]?offs?|\bCCJs?\b|county court judge?ment|judge?ment (?:debt|of|for)|repossession){_GAP}(?P<v>{money})",
            r"(?P<v>charged off|sent to collections|in foreclosure|defaulted on (?:\w+ ){0,3}(?:loan|mortgage|payment|card|debt)|county court judge?ment|\bCCJs?\b)"),
         *(Rule("DELINQUENCY", re.compile(p, re.I), _counted, 40, needs_identity=True) for p in (
            rf"(?<![\w.,-])(?P<v>{_COUNT} (?:days?|months?|weeks?|(?:\w+ )?(?:re)?payments?) (?:overdue|past due|in arrears|behind(?= (?:on|with) )|late(?= (?:on|with) )))(?![\w-])",
@@ -254,14 +321,22 @@ def english_rules(currency: str, plain_number: str, *, credit_score: str = r"\d{
             rf" (?P<v>in arrears|into arrears|(?:past due|behind|overdue) (?:on|with) {_POSSESSIVE} (?:\w+ ){{0,2}}(?:loan|mortgage|rent|payments?|repayments?|card|bills?|account))(?![\w-])", re.I), _in_arrears, 39, needs_identity=True),
         *f("INCOME", "income amount",
            rf"(?:salary|(?:annual|monthly|gross|net|household|yearly) (?:income|pay|salary)|income|wages?|bonus|take-home pay|commission){_GAP}(?P<v>{money})"),
+        *only("INCOME", "income amount", _about_subject("income amount"),
+              rf"(?<![A-Za-z])(?:currently |now |also )?(?:earns?|earned|is earning|makes?|made|is paid|gets paid|takes home|am paid) (?:about |around |roughly |approximately |over |just over |nearly |almost )?(?P<v>{money})(?=\s?(?:/|per|an?|each|every)\s?(?:year|yr|annum|month|mo|week|wk|fortnight|day|hour|hr)\b|\s(?:annually|yearly|monthly|weekly|p\.?a\b|before tax|after tax|gross|net))",
+              rf"(?<![A-Za-z])earns? (?:about |around |roughly |approximately |over |just over |nearly |almost )?(?P<v>{money})(?! (?:in |of )?(?:interest|cashback|points|rewards))"),
+        *f("INCOME", "income amount", rf"(?:W-?2 wages|adjusted gross income|(?-i:\bAGI\b)){_GAP}(?P<v>{money}|\d{{1,3}}(?:,\d{{3}})+(?:\.\d{{2}})?)"),
+        *f("INCOME", "income amount", r"[\"'](?:(?:annual|monthly|yearly|net|gross|household)[ _]?)?(?:income|salary)[\"']\s?:\s?[\"']?(?P<v>\d(?:,?\d){2,12}(?:\.\d+)?)(?!\d)"),
+        *only("ASSET", "balance amount", named(fact("en", "balance amount")), rf"(?<![A-Za-z])balance(?: is| was| of|:)?\s(?P<v>{money})"),
         *f("ASSET", "asset or balance amount",
            rf"(?:account balance|available balance|savings|net worth|401\(k\)(?: balance)?|(?:Roth )?IRA(?: balance)?|brokerage account|portfolio(?: value)?|investments?|holdings|CPF balance|pension(?: pot)?|deposit balance){_GAP}(?P<v>{money})"),
+        *only("DEBT_RELIEF", "bankruptcy", named(fact("en", "bankruptcy or debt arrangement")), r"(?<= in )(?P<v>chapter (?:7|11|13))(?! of|\.\d|[\w-])"),
         *f("DEBT_RELIEF", "bankruptcy or debt arrangement",
-           r"(?P<v>(?:declared|undischarged|adjudged|made) bankrupt|(?:filed (?:for )?)?chapter (?:7|11|13)(?: bankruptcy)?|filed (?:for )?bankruptcy|bankruptcy (?:order|application|petition)|individual voluntary arrangement|debt relief order|debt management plan|debt repayment scheme|(?-i:\bIVA\b))"),
+           r"(?P<v>(?:declared|undischarged|adjudged|made) bankrupt|filed (?:for )?chapter (?:7|11|13)(?: bankruptcy)?|chapter (?:7|11|13) (?:bankruptcy|petition|filing|discharge|repayment plan)|(?<=bankruptcy: )chapter (?:7|11|13)|(?<=bankruptcy type: )chapter (?:7|11|13)|filed (?:for )?bankruptcy|bankruptcy (?:order|application|petition)|individual voluntary arrangement|debt relief order|debt management plan|debt repayment scheme|(?-i:\bIVA\b))"),
         *f("INSURANCE", "insurance amount",
            rf"(?:insurance (?:claim|payout|premium)|claim (?:amount|payout)|sum assured|premium){_GAP}(?P<v>{money})"),
         *f("HEALTH", "medical condition",
            rf"(?:diagnosed with|suffer(?:s|ing|ed) from|treat(?:ed|ment) for|history of|living with|medical condition\s?[:=]?|diagnosis\s?[:=]?)\s(?:\w+ )?(?P<v>{_DISEASE})"),
+        *only("HEALTH", "medical condition", _about_subject("medical condition"), rf"(?<![A-Za-z])(?:has|have|had) (?:been (?:diagnosed with|treated for) )?(?:an? )?(?:\w+ )?(?P<v>{_DISEASE})(?![A-Za-z])"),
         *f("SENSITIVE", "special category information",
            r"(?P<v>(?:trade )?union member(?:ship)?|criminal (?:record|conviction)s?|convicted of (?:\w+ ?){1,3})"),
         *f("JOB", "employment information",

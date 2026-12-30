@@ -27,6 +27,13 @@ def _nino(m: re.Match, c: Context):
     return (False, "labelled as a National Insurance number but the prefix is not used") if _nino_label(c) else None
 
 
+def _nino_labelled(m: re.Match, c: Context):
+    """Any mix of upper and lower case, because the label says what it is."""
+    if re.match(r"[DFIQUV]|.[DFIQUVO]|BG|GB|KN|NK|NT|TN|ZZ", m.group("v").upper()):
+        return False, "labelled as a National Insurance number but the prefix is not used"
+    return True, "labelled as a National Insurance number"
+
+
 def _nhs(m: re.Match, c: Context):
     if not nhs_checksum(digits(m.group())):
         return (False, "labelled as an NHS number but the check digit does not match") if _nhs_label(c) else None
@@ -67,6 +74,7 @@ _STREET = (r"(?:Road|Rd|Street|St|Avenue|Ave|Drive|Lane|Crescent|Close|Walk|Way|
 RULES: tuple[Rule, ...] = (
     *english_rules(r"£|GBP", r"GBP|pounds"),
     Rule("NINO", re.compile(r"(?<![A-Za-z\d])[A-Z]{2}\s?\d{2}\s?\d{2}\s?\d{2}\s?[A-D](?![A-Za-z\d])"), _nino, 100),
+    Rule("NINO", re.compile(r"(?<![A-Za-z])(?:national insurance|NI|NINO)\s?(?:number|no\.?)?" + SEP + r"(?P<v>[A-Z]{2}\s?\d{2}\s?\d{2}\s?\d{2}\s?[A-D])(?![A-Za-z\d])", re.I), _nino_labelled, 99),
     Rule("NHS_NO", re.compile(rf"{NUM_L}\d{{3}}[ -]?\d{{3}}[ -]?\d{{4}}{NUM_R}"), _nhs, 97),
     Rule("DRIVER_LICENSE", re.compile(r"(?<![A-Za-z\d])(?:[A-Z]{5}|[A-Z]{1,4}9{1,4})[ .-]?(?P<n>\d{6})[ .-]?[A-Z][A-Z9][ .-]?[A-Z\d]{3}(?![A-Za-z\d])"), _licence, 98),
     Rule("PASSPORT", re.compile(r"passport[\s_]?(?:number|no\.?)?" + SEP + r"(?P<v>\d{9}|[A-Z]{1,2}\d{6,8})(?![A-Za-z\d])", re.I), always("labelled as a passport number"), 98),
@@ -74,11 +82,13 @@ RULES: tuple[Rule, ...] = (
     Rule("ACCOUNT", re.compile(r"sort\s?code\s?(?:is)?\s?[:=]?\s?(?P<v>\d{2}[- ]?\d{2}[- ]?\d{2})(?!\d)", re.I), always("labelled as a sort code"), 98),
     Rule("ACCOUNT", re.compile(r"(?:account|a/c|acct)\s?(?:number|no\.?)?\s?(?:is)?\s?[:=]?\s?(?P<v>\d{6,10})(?!\d)", re.I), always("labelled as a bank account number"), 98),
     Rule("ACCOUNT", re.compile(rf"{NUM_L}(?P<v>\d{{2}}-\d{{2}}-\d{{2}}[ ,/]{{1,3}}\d{{8}})(?!\d)"), always("sort code followed by an account number"), 98),
+    Rule("ACCOUNT", re.compile(r"sort\s?code[^\d\n]{0,30}(?P<v>\d{2}([ -]?)\d{2}\2\d{2}[ ,/|]{1,3}\d{8})(?!\d)", re.I), always("sort code followed by an account number"), 99),
     Rule("PHONE", re.compile(r"(?<![\dA-Za-z])(?<!\d-)(?:\+44[ ]?(?:\(0\)[ ]?)?|\(?0)[127](?:[ )-]{0,2}\d){8,9}(?![\dA-Za-z])(?!-\d)"), _phone, 80),
     Rule("ADDRESS", re.compile(
         rf"(?<![A-Za-z\d])(?:(?:Flat|Apartment|Apt|Unit)\s\d{{1,4}}[A-Z]?,?\s)?\d{{1,4}}[A-Z]?,?\s(?:[A-Z][A-Za-z']{{0,20}}\s){{1,4}}{_STREET}(?:,?\s[A-Z][A-Za-z'-]{{0,20}}){{0,4}},?\s{_POSTCODE}"),
          always("street address with a postcode"), 60),
     Rule("ADDRESS", re.compile(rf"(?<![A-Za-z\d]){_POSTCODE}"), _postcode, 30),
+    Rule("ADDRESS", re.compile(rf"post\s?code{SEP}(?P<v>{_POSTCODE})", re.I), always("labelled as a postcode"), 31),
     Rule("VEHICLE", re.compile(r"(?<![A-Za-z\d])[A-Z]{2}\d{2}\s?[A-Z]{3}(?![A-Za-z\d])"), _vehicle, 65),
     Rule("BUSINESS_NO", re.compile(r"(?:company|registration|registered|\bCRN\b)\s?(?:in England\s?)?(?:number|no\.?)?\s?(?:is)?\s?[:=]?\s?(?P<v>\d{8}|(?:SC|NI|OC|SO|NC|LP|SL|NL|FC|R0)\d{6})(?![A-Za-z\d])", re.I),
          always("labelled as a company number"), 88),

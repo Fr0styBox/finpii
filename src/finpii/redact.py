@@ -15,6 +15,8 @@ import re
 import tempfile
 import zipfile
 from bisect import bisect_right
+from html import unescape as unescape_html
+from itertools import islice
 from math import ceil
 from pathlib import Path
 from typing import Callable, Iterable, NamedTuple
@@ -23,8 +25,9 @@ from xml.etree.ElementTree import Element
 from xml.sax.saxutils import escape, unescape
 
 from .common import IDENTITY
-from .files import (PIECES, TEXT_TYPES, Package, Piece, UnsupportedFile, _PDF_LOCK, _column, _need, _pdf_annotations, _sniff, _tag, _text,
-                    decode_as, html_pieces, pdf_text, pdf_warnings, plain_text, read_bytes, sheet_parts)
+from .files import (CHAIN, PIECES, TEXT_TYPES, Package, Piece, UnsupportedFile, _PDF_LOCK, _column, _need, _pdf_annotations, _sniff, _tag, _text,
+                    decode_as, html_pieces, literal, pdf_text, pdf_warnings, plain_text, read_bytes, sheet_parts, start_forms)
+from .tables import csv_rows
 from .types import Entity, Result, Status
 
 REDACTABLE = (TEXT_TYPES | {".html", ".htm", ".pdf", *PIECES}) - {""}
@@ -79,7 +82,7 @@ class _Job:
                 continue
             for n in sizes:
                 v = text[i:i + n]
-                if v in self.values and not (_WORD.match(v[-1]) and re.match(r"\d" if v[-1].isdigit() else r"[A-Za-z]" if v[-1] < "가" else r"(?!)", text[i + n:i + n + 1])):
+                if len(v) == n and v in self.values and not (_WORD.match(v[-1]) and re.match(r"\d" if v[-1].isdigit() else r"[A-Za-z]" if v[-1] < "가" else r"(?!)", text[i + n:i + n + 1])):
                     out.append(Edit(i, i + n, self.values[v]))
                     end = i + n
                     break
@@ -182,7 +185,49 @@ def _redact_text(job: _Job, data: bytes, suffix: str) -> tuple[Result, bytes]:
     result, edits = job.main(text)
     if suffix in (".json", ".jsonl"):
         return result, _encode(job, _json(text, edits), encoding)
+    if suffix in (".csv", ".tsv"):
+        cells = _by_cell(text, edits, suffix)
+        text = _apply(text, cells)
+        if cells != sorted(edits):
+            # A value that ran into the next cells can have hidden another one there, so look once more.
+            text = _apply(text, _by_cell(text, job.side(text), suffix))
+        return result, _encode(job, text, encoding)
     return result, _encode(job, _apply(text, edits), encoding)
+
+
+_PLACE_TITLE = re.compile(r"address|street|city|town|state|zip|post|county|country|province|district|region|suite|apt|unit|주소|우편|시도|구군", re.I)
+
+
+def _by_cell(text: str, edits: list[Edit], suffix: str) -> list[Edit]:
+    """Keep the separators of a CSV file, so that no row loses a column."""
+    first = text.lstrip().split("\n", 1)[0]
+    sep = "\t" if suffix == ".tsv" else max(",;\t|", key=first.count)
+    out, k, titles = [], 0, None
+    edits = sorted(edits)
+    for row in csv_rows(text, re.escape(sep) if sep == "|" else sep):
+        titles = titles or [text[a:b] for a, b in row]
+        while k < len(edits) and edits[k].start <= row[-1][1]:
+            e = edits[k]
+            k += 1
+            if e.end > row[-1][1] + 1:  # the value goes on in the next record
+                edits.insert(k, Edit(row[-1][1] + 1, e.end, e.label))
+            inside = [(i, max(a, e.start), min(b, e.end)) for i, (a, b) in enumerate(row) if a < e.end and e.start < b]
+            for n, (i, a, b) in enumerate(inside):
+                # The first cell holds the value. A later one counts only if it can be a part of it: the rest of an address, a name or a number.
+                title = titles[i] if i < len(titles) else ""
+                a += len(text[a:b]) - len(text[a:b].lstrip())
+                if a < b and (n == 0 or re.search(r"\d", text[a:b]) or len(row) != len(titles) or titles == [text[x:y] for x, y in row] or _PLACE_TITLE.search(title)):
+                    out.append(Edit(*(_whole_quote(text, row[i], x) for x in (a, b)), e.label))
+    return out
+
+
+def _whole_quote(text: str, cell: tuple[int, int], i: int) -> int:
+    """A quote inside a quoted cell is written as "", so do not stop between the two."""
+    start = cell[0]
+    if text[start - 1:start] != '"' or not start < i < cell[1] or text[i] != '"':
+        return i
+    before = text[start:i]
+    return i + (len(before) - len(before.rstrip('"'))) % 2
 
 
 def _json(text: str, edits: list[Edit]) -> str:
@@ -215,11 +260,59 @@ def _json(text: str, edits: list[Edit]) -> str:
                     placed = True
             pos = stop
     parts, pos = [], 0
-    for a, b, new in sorted(out):
-        if a >= pos:
-            parts += [text[pos:a], new]
-            pos = b
-    return "".join(parts) + text[pos:]
+    changed = sorted(out)
+    for a, b, new in changed:
+        if a < pos:
+            continue
+        # Do not cut an escape such as \\n in half.
+        while a > pos and _half_escape(text, a):
+            a += 1
+        while _half_escape(text, b):
+            b += 1
+        parts += [text[pos:a], new]
+        pos = b
+    done = "".join(parts) + text[pos:]
+    return _unique_keys(text, done) if changed else done
+
+
+def _half_escape(text: str, i: int) -> bool:
+    """Is position i inside an escape such as \\n or \\u0022?"""
+    for k in range(i - 1, max(i - 6, -1), -1):
+        if text[k] == "\\":
+            n = k
+            while n > 0 and text[n - 1] == "\\":
+                n -= 1
+            if (k - n) % 2 == 0:  # this one starts an escape
+                return i - k < (6 if text[k + 1:k + 2] == "u" else 2)
+            return False
+    return False
+
+
+_KEY = re.compile(r'"((?:[^"\\]|\\.)*)"(?=\s*:)|"(?:[^"\\]|\\.)*"')
+
+
+def _unique_keys(before: str, after: str) -> str:
+    """Two masked keys must not become the same key, or a reader keeps only one of the values. The second gets a number."""
+    old = [m[1] for m in _KEY.finditer(before) if m[1] is not None]
+    new = [m for m in _KEY.finditer(after) if m[1] is not None]
+    if len(old) != len(new):
+        return after
+    names: dict[str, str] = {}
+    taken = {k for k, m in zip(old, new) if k == m[1]}
+    out, pos = [], 0
+    for key, m in zip(old, new):
+        if key == m[1]:
+            continue
+        if key not in names:
+            name, n = m[1], 1
+            while name in taken:
+                n += 1
+                name = re.sub(r"\](?!.*\])", f" {n}]", m[1], count=1)
+            taken.add(name)
+            names[key] = name
+        out += [after[pos:m.start(1)], names[key]]
+        pos = m.end(1)
+    return "".join(out) + after[pos:]
 
 
 def _redact_html(job: _Job, data: bytes, suffix: str) -> tuple[Result, bytes]:
@@ -228,14 +321,107 @@ def _redact_html(job: _Job, data: bytes, suffix: str) -> tuple[Result, bytes]:
     result, edits = job.main(_text(pieces))
     out, pos = [], 0
     for (a, b), _, new in sorted(_changes(pieces, edits, lambda e, at: f"[{e.label}]"), key=lambda c: c.at):
-        quote = source[a] if source[a] in "\"'" and source[b - 1] == source[a] and b - a > 1 else ""
+        inside = source.rfind("<", 0, a) > source.rfind(">", 0, a)  # the value of an input box
+        quote = source[a] if source[a] in "\"'" and source[b - 1] == source[a] and b - a > 1 else '"' if inside else ""
         out += [source[pos:a], quote + escape(new, {'"': "&quot;", "'": "&#39;"} if quote else {}) + quote]
         pos = b
     source = "".join(out) + source[pos:]
     # places not shown on screen: link addresses, comments, scripts
+    decoded, at = _decoded(source)
     hidden = job.side(source, confirmed_only=True)
-    job.hidden += len(hidden)
-    return result, _encode(job, _apply(source, hidden), encoding)
+    hidden = job.merge(hidden, [Edit(at[e.start], at[e.end], e.label) for e in job.side(decoded, confirmed_only=True)])
+    whole: list[Edit] = []
+    for e in hidden:
+        if whole and whole[-1].end == e.start and whole[-1].label == e.label:
+            whole[-1] = Edit(whole[-1].start, e.end, e.label)
+        else:
+            whole.append(e)
+    job.hidden += len(whole)
+    return result, _encode(job, _in_tags(source, whole), encoding)
+
+
+_TAG = re.compile(r"""<[A-Za-z](?:[^<>"']|"[^"]*"|'[^']*')*>""")
+_VALUE = re.compile(r"""=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'<>]+))""")
+
+
+def _in_tags(source: str, edits: list[Edit]) -> str:
+    """Apply edits without breaking the HTML: an edit never runs past the attribute, the part of a query or the text it starts in."""
+    if not edits:
+        return source
+    values, tags = [], []  # (start, end, needs quotes)
+    for t in _TAG.finditer(source):
+        tags.append(t.span())
+        for m in _VALUE.finditer(source, t.start(), t.end()):
+            n = 1 if m[1] is not None else 2 if m[2] is not None else 3
+            values.append((*m.span(n), n == 3))
+    starts, tag_starts = [v[0] for v in values], [t[0] for t in tags]
+    out, pos, close = [], 0, -1
+    for e in edits:
+        if e.start < pos:
+            continue
+        i = bisect_right(starts, e.start) - 1
+        if 0 <= i and e.start < values[i][1]:
+            a, b, bare = values[i]
+            end = min(e.end, b)
+            # In a link such as ?otp=123456&page=2, only up to the next part
+            if m := re.search(r"&(?:amp;)?(?=[\w.-]{1,40}=)", source[e.start:end]):
+                end = e.start + m.start()
+            if close >= 0 and a >= close:
+                out += [source[pos:close], '"']
+                pos, close = close, -1
+            if bare and close < 0:
+                out += [source[pos:a], '"']
+                pos, close = a, b
+        else:
+            j = bisect_right(tag_starts, e.start) - 1
+            if j >= 0 and e.start < tags[j][1]:
+                continue  # between the attributes, so not a value
+            # Outside tags, as in a script: up to the next tag or the end of the string.
+            stop = re.search(r"""<(?=[/A-Za-z!])|"|'(?=\s?[;,)}\]])|-->""", source[e.start:e.end])
+            end = e.start + stop.start() if stop else e.end
+            if end == e.start:
+                continue
+            if close >= 0:
+                out += [source[pos:close], '"']
+                pos, close = close, -1
+        out += [source[pos:e.start], f"[{e.label}]"]
+        pos = max(end, e.start)
+    if close >= 0:
+        out += [source[pos:close], '"']
+        pos = close
+    return "".join(out) + source[pos:]
+
+
+_ESCAPED = re.compile(r"(?:%[\da-fA-F]{2})+|&(?:#\d{1,7}|#[xX][\da-fA-F]{1,6}|[A-Za-z]{2,8});")
+
+
+def _decoded(source: str) -> tuple[str, list[int]]:
+    """Text with %40 and &#64; turned into characters, and where each character starts in the source."""
+    out: list[str] = []
+    at: list[int] = []
+    pos = 0
+    for m in _ESCAPED.finditer(source):
+        out.append(source[pos:m.start()])
+        at += range(pos, m.start())
+        i, pos = m.start(), m.end()
+        if m[0][0] == "&":
+            new = unescape_html(m[0])
+            out.append(new)
+            at += [i] * len(new)
+            continue
+        try:
+            new = bytes.fromhex(m[0].replace("%", "")).decode()
+        except ValueError:
+            new = m[0]
+            at += range(i, pos)
+        else:
+            for c in new:
+                at.append(i)
+                i += 3 * len(c.encode())
+        out.append(new)
+    out.append(source[pos:])
+    at += range(pos, len(source) + 1)
+    return "".join(out), at
 
 
 # ── Word, Excel, PowerPoint, HWPX ───────────────────────
@@ -352,6 +538,27 @@ _DATE = re.compile(r"\d{4}-\d\d-\d\dT")
 _WRITER = "-"  # used instead of an author's name
 
 
+def _range(formula: str) -> list[tuple[str, int, int, int, int]] | None:
+    """[(sheet, first column, first row, last column, last row)] of a reference such as 'Data'!$B$2:$B$9. None for named ranges."""
+    out = []
+    for m in re.finditer(r"(?:'((?:[^']|'')+)'|([^\s'!,()]+))!\$?([A-Z]{1,3})\$?(\d+)(?::\$?([A-Z]{1,3})\$?(\d+))?", formula):
+        c, r = _column(m[3]), int(m[4])
+        sheet = m[1].replace("''", "'") if m[1] else m[2]
+        out.append((sheet.casefold(), c, r, _column(m[5]) if m[5] else c, int(m[6]) if m[6] else r))
+    return out or None
+
+
+def _walk(cells: list[tuple[str, int, int, int, int]]) -> Iterable[tuple[str, int, int]]:
+    return ((s, c, r) for s, c1, r1, c2, r2 in cells for r in range(r1, r2 + 1) for c in range(c1, c2 + 1))
+
+
+def _level(box: list[int], i: int, k: int) -> list[tuple[int, int]]:
+    """Cell number i of a label range with several levels, which can run down or across."""
+    c1, r1, c2, r2 = box
+    down, across = (c1 + k, r1 + i), (c1 + i, r1 + k)
+    return [down] if r2 - r1 >= c2 - c1 else [across]
+
+
 class _Office:
     def __init__(self, job: _Job, data: bytes, suffix: str):
         self.job, self.suffix = job, suffix
@@ -359,6 +566,10 @@ class _Office:
         self.parts: dict[str, _Part] = {}
         self.files: dict[str, bytes] = dict(_CLEAN)      # files to replace as a whole
         self.used: set[tuple[int, str]] = set()          # slots already read as main text
+        self.masked: dict[str, dict[tuple[int, int], str]] = {}         # sheet name: {(column, row): new text} of masked cells
+        self.inner: dict[str, _Office] = {}              # workbooks inside the document, such as the one behind a chart
+        self.safe: set[int] = set()                      # chart and pivot copies of cells that were not masked
+        self._raw: dict[str, dict[tuple[int, int], str]] = {}
 
     def part(self, name: str) -> _Part:
         if name not in self.parts:
@@ -377,6 +588,8 @@ class _Office:
                 alone += [Edit(pos + e.start, pos + e.end, e.label) for e in self.job.find(s)]
             pos += len(s)
         edits = self.job.merge(edits, alone)
+        if self.suffix == ".docx":
+            edits = self.job.merge(edits, self._before_edits(pieces))
         headers = self._table_headers() if self.suffix in (".xlsx", ".xlsm") else {}
         plain = {id(e) for e in headers}
 
@@ -460,8 +673,10 @@ class _Office:
                 table, column = headers[cell]
                 self.part(table).attributes.setdefault(id(column), {})["name"] = c.new
         users: dict[int, list[bool]] = {}
-        for _, name in sheet_parts(self.k):
+        for sheet, name in sheet_parts(self.k):
             for cell in (e for e in self.k.xml(name).iter() if _tag(e) == "c"):
+                if id(cell) in masked and (m := re.fullmatch(r"[A-Z]+(\d+)", cell.get("r", ""))):
+                    self.masked.setdefault(sheet.get("name", "").casefold(), {})[_column(m[0]), int(m[1])] = masked[id(cell)].new
                 if cell.get("t") == "s":
                     v = next((e.text or "" for e in cell if _tag(e) == "v"), "")
                     if v:
@@ -513,6 +728,7 @@ class _Office:
                     inner = _Office(self.job, self.k.zip.read(name), suffix)
                     with inner.k.zip:
                         result, self.files[name] = inner.run()
+                    self.inner[name] = inner
                     self.job.hidden += len(self.job.picked(result))
                 except (UnsupportedFile, zipfile.BadZipFile):
                     self.job.warnings.append(f"Could not mask a file embedded in the document: {posixpath.basename(name)}")
@@ -539,10 +755,20 @@ class _Office:
         sheet = name.startswith("xl/worksheets/")
         custom = name.startswith("customXml/")
         pieces: list[Piece] = []
+        deleted = self._revisions(name, root) if name.startswith("word/") else set()
         plain: list[tuple[Element, str, str]] = []
+        copies = self._copies(name, root)
         for e in root.iter():
             tag = _tag(e)
-            if e.text and e.text.strip() and (id(e), "text") not in self.used:
+            if id(e) in copies:
+                self.job.hidden += 1
+                if tag == "v":
+                    self.part(name).texts[id(e), "text"] = copies[id(e)] or ""
+                else:
+                    self.part(name).attributes.setdefault(id(e), {}).update({"v": copies[id(e)]} if tag in ("n", "s") else {"minValue": None, "maxValue": None})
+                if tag != "sharedItems":
+                    continue
+            if e.text and e.text.strip() and (id(e), "text") not in self.used and id(e) not in deleted:
                 if custom or tag in _WRITTEN and not (sheet and tag == "t"):
                     pieces.append((e.text, (name, e, "text")))
                 elif tag in _FORMULA or tag == "name" and "/charts/" in name:
@@ -557,7 +783,7 @@ class _Office:
                     plain.append((e, "text", e.text))
             if e.tail and e.tail.strip() and (id(e), "tail") not in self.used:
                 plain.append((e, "tail", e.tail))
-            if tag in ("p", "pt", "comment", "text", "si", "instrText", "delText", "stringParam") or custom:
+            if tag in ("p", "pt", "comment", "text", "si", "fldChar", "stringParam") or custom:
                 pieces.append(("\n", None))
             if e.attrib and tag not in ("c", "row"):
                 self._attributes(name, e, tag, pieces)
@@ -572,6 +798,8 @@ class _Office:
         self.job.hidden += len(changes)
         for e, where, old in plain:
             new = self._bare(old)
+            if _tag(e) in _FORMULA:
+                new = self._constants(new)
             if new != old:
                 self.part(name).texts[id(e), where] = new
                 self.job.hidden += 1
@@ -586,6 +814,195 @@ class _Office:
             return "0" if value.isdigit() and not quoted else self.job.name(value, e.label)
         return _apply(text, self.job.find(text), label)
 
+    def _constants(self, formula: str) -> str:
+        """Fixed text written inside a formula, also when it is split as in "218-57-"&"4812"."""
+        def swap(m: re.Match) -> str:
+            first, last, chain = "", "", m[0]
+            # In A2+2&" items" the 2 belongs to the sum, not to the text.
+            if chain[0] != '"' and formula[:m.start()].rstrip()[-1:] in tuple("+-*/^%:"):
+                n = chain.find("&") + 1
+                first, chain = chain[:n], chain[n:]
+            if chain[-1:] != '"' and formula[m.end():].lstrip()[:1] in tuple("+-*/^%:"):
+                n = chain.rfind("&")
+                chain, last = chain[:max(n, 0)], chain[max(n, 0):]
+            value = literal(chain) or ""
+            # "000-000-0000" is a number format, not a number.
+            edits = self.job.side(value) if '"' in chain and len(value) > 3 and re.search(r"[1-9]|[^\W\d]", value) else []
+            return first + '"' + _apply(value, edits).replace('"', '""') + '"' + last if edits else m[0]
+        return CHAIN.sub(swap, formula)
+
+    @staticmethod
+    def _original(name: str, root: Element) -> list[Piece]:
+        """Paragraphs with tracked changes, as they were before the changes. Slots are kept for all text."""
+        out: list[Piece] = []
+
+        def walk(e: Element, inserted: bool) -> bool:
+            found = False
+            for child in e:
+                tag = _tag(child)
+                if tag == "p":
+                    paragraph(child)
+                elif tag == "delText" or tag == "t" and not inserted:
+                    out.append((child.text or "", (name, child, "text")))
+                    found |= tag == "delText"
+                elif tag == "t":
+                    found = True
+                elif tag in ("tab", "br", "cr"):
+                    out.append(("\t" if tag == "tab" else "\n", None))
+                else:
+                    found |= walk(child, inserted or tag in ("ins", "moveTo"))
+            return found
+
+        def paragraph(e: Element) -> None:
+            mark = len(out)
+            if walk(e, False):
+                out.append(("\n", None))
+            else:
+                del out[mark:]
+
+        walk(root, False)
+        return out
+
+    def _before_edits(self, pieces: list[Piece]) -> list[Edit]:
+        """Values that can be read in the text before the tracked changes, at their place in the current text."""
+        where, pos = {}, 0
+        for s, at in pieces:
+            if at:
+                where[id(at[1]), at[2]] = pos
+            pos += len(s)
+        out: list[Edit] = []
+        for name in dict.fromkeys(at[0] for _, at in pieces if at):
+            before = self._original(name, self.k.xml(name))
+            if not before:
+                continue
+            spans, pos = [], 0
+            for s, at in before:
+                if at and s:
+                    spans.append((pos, pos + len(s), where.get((id(at[1]), at[2]))))
+                pos += len(s)
+            ends = [b for _, b, _ in spans]
+            for e in self.job.side(_text(before)):
+                here: list[Edit] = []
+                for a, b, main in spans[bisect_right(ends, e.start):]:
+                    if a >= e.end:
+                        break
+                    if main is None:
+                        continue
+                    new = Edit(main + max(e.start, a) - a, main + min(e.end, b) - a, e.label)
+                    if here and 0 <= new.start - here[-1].end <= 3:
+                        here[-1] = Edit(here[-1].start, new.end, e.label)
+                    else:
+                        here.append(new)
+                out += here
+        return self.job.merge([], sorted(out))
+
+    def _revisions(self, name: str, root: Element) -> set[int]:
+        """Mask deleted text, read once in its paragraph and once alone. Returns the elements it has dealt with."""
+        before = self._original(name, root)
+        done = {id(at[1]) for _, at in before if at and _tag(at[1]) == "delText"}
+        if not done:
+            return done
+        texts: dict[int, str] = {}
+        for alone in (False, True):
+            pieces: list[Piece] = []
+            for s, at in before:
+                if at and id(at[1]) in done:
+                    pieces.append((texts.get(id(at[1]), s), at))
+                elif not alone:
+                    pieces.append((s, None))
+                elif s and pieces and pieces[-1][1]:
+                    pieces.append(("\n", None))
+            for c in _changes(pieces, self.job.side(_text(pieces)), lambda e, at: f"[{e.label}]"):
+                texts[id(c.at[1])] = c.new
+                self.part(name).texts[id(c.at[1]), "text"] = c.new
+        self.job.hidden += len(texts)
+        return done
+
+    def _value(self, sheet: str, at: tuple[int, int]) -> str:
+        """What a cell of this workbook holds, as written in the file"""
+        if sheet not in self._raw:
+            self._raw[sheet] = {}
+            for e, name in sheet_parts(self.k):
+                if e.get("name", "").casefold() == sheet:
+                    for c in (c for c in self.k.xml(name).iter() if _tag(c) == "c"):
+                        if (m := re.fullmatch(r"[A-Z]+(\d+)", c.get("r", ""))) and c.get("t", "n") == "n":
+                            self._raw[sheet][_column(m[0]), int(m[1])] = next((v.text or "" for v in c if _tag(v) == "v"), "")
+        return self._raw[sheet].get(at, "")
+
+    def _cells_of(self, formula: str) -> list[tuple[str, int, int, int, int]] | None:
+        """The cells a chart formula points to. Follows a named range such as Data!Scores."""
+        if cells := _range(formula):
+            return cells
+        m = re.fullmatch(r"(?:(?:'((?:[^']|'')+)'|([^\s'!]+))!)?([^\W\d][\w.]*)", formula.strip())
+        if not m or "xl/workbook.xml" not in self.k.names:
+            return None
+        sheet = (m[1] or m[2] or "").replace("''", "'").casefold()
+        book = self.k.xml("xl/workbook.xml")
+        sheets = [e.get("name", "").casefold() for e in book.iter() if _tag(e) == "sheet"]
+        found = [(e.get("localSheetId"), e.text or "") for e in book.iter() if _tag(e) == "definedName" and e.get("name", "").casefold() == m[3].casefold()]
+        own = [t for i, t in found if i is not None and i.isdigit() and int(i) < len(sheets) and sheets[int(i)] == sheet]
+        return _range(next(iter(own or [t for i, t in found if i is None]), ""))
+
+    def _copies(self, name: str, root: Element) -> dict[int, str | None]:
+        """Chart and pivot copies of masked cells, found by the cells they come from. Works for short numbers too, such as credit scores."""
+        out: dict[int, str | None] = {}
+
+        def same(a: str, b: str) -> bool:
+            try:
+                return float(a) == float(b)
+            except ValueError:
+                return False
+
+        if "/charts/" in name:
+            book = self if self.suffix in (".xlsx", ".xlsm") else next((self.inner[t] for t in self._targets(name) if t in self.inner), None)
+            for ref in root.iter() if book else ():
+                if _tag(ref) not in ("numRef", "strRef", "multiLvlStrRef"):
+                    continue
+                cells = book._cells_of(next((f.text or "" for f in ref if _tag(f) == "f"), ""))
+                order = list(islice(_walk(cells or []), 100_000))
+                levels = [e for e in ref.iter() if _tag(e) in ("lvl", "numCache", "strCache")]
+                for depth, level in enumerate(levels):
+                    points = [(int(pt.get("idx", 0)), v) for pt in level if _tag(pt) == "pt" for v in pt if _tag(v) == "v" and v.text]
+                    if cells is None:  # the cells are unknown, so compare the values. A series counts only when all of it was masked.
+                        found = [self.job.cells.get((v.text or "").strip()) for _, v in points]
+                        out.update({id(v): "0" if _tag(level) == "numCache" else new for (_, v), new in zip(points, found) if new is not None and all(x is not None for x in found)})
+                        continue
+                    for i, v in points:
+                        if len(levels) > 1:  # the innermost level is the last column (or row)
+                            at = [(s, *p) for s, *box in cells for p in _level(box, i, len(levels) - 1 - depth)][0]
+                        elif i < len(order):
+                            at = order[i]
+                        else:
+                            continue
+                        new = book.masked.get(at[0], {}).get(at[1:])
+                        if new is not None:
+                            out[id(v)] = "0" if _tag(level) == "numCache" else new
+                        elif same(v.text or "", book._value(at[0], at[1:])):
+                            self.safe.add(id(v))
+        elif "pivotCacheDefinition" in name:
+            source = next((e for e in root.iter() if _tag(e) == "worksheetSource"), None)
+            cells = _range("'" + source.get("sheet", "").replace("'", "''") + "'!" + source.get("ref", "")) if source is not None and source.get("sheet") and source.get("ref") else None
+            for i, field in enumerate(e for e in root.iter() if _tag(e) == "cacheField"):
+                shared = next((e for e in field if _tag(e) == "sharedItems"), None)
+                if shared is None:
+                    continue
+                items = [e for e in shared if _tag(e) in ("n", "s") and e.get("v")]
+                known = [e for e in items if self.job.cells.get(e.get("v", "").strip())]
+                if cells:
+                    sheet, left, top, _, bottom = cells[0]
+                    column = [(left + i, r) for r in range(top, min(bottom, top + 1_000_000) + 1)] if items or shared.get("minValue") else []
+                    masked = self.masked.get(sheet, {})
+                    if not any(at in masked for at in column):
+                        now = {float(v) for at in column if (v := self._value(sheet, at))}
+                        self.safe.update(id(e) for e in items if _tag(e) == "n" and float(e.get("v", "nan")) in now)
+                        continue
+                elif len(known) < len(items) or not known:
+                    continue
+                out.update({id(e): "0" if _tag(e) == "n" else self.job.cells[e.get("v", "").strip()] for e in known})
+                if shared.get("minValue"):
+                    out[id(shared)] = None
+        return out
+
     def _copied(self, name: str, e: Element, where: str, value: str, pieces: list[Piece]) -> None:
         """Cell values copied into charts and pivots. A number cannot be replaced by text, so it becomes 0."""
         try:
@@ -593,6 +1010,8 @@ class _Office:
         except ValueError:
             number = None
         key = value.strip()
+        if id(e) in self.safe and not self.job.find(key):
+            return
         if _tag(e) == "d":
             if key[:10] in self.job.cells:
                 self.part(name).attributes.setdefault(id(e), {})[where] = "1900-01-01T00:00:00"
@@ -709,6 +1128,8 @@ class _Office:
                         # Cells that use shared strings are all covered by the comparison above.
                         if name in ("[Content_Types].xml", "xl/sharedStrings.xml"):
                             continue
+                        if name.startswith("word/") and self.job.find("".join(s for s, _ in self._original(name, k.xml(name)))):
+                            raise RedactionError(f"Nothing was saved: a masked value is still in a tracked deletion ({name})")
                         strings = [s for e in k.xml(name).iter() if not name.endswith(".rels") or e.get("TargetMode") == "External" or e.get("Target", "").startswith("#")
                                    for s in (e.text, e.tail, *(v for v in e.attrib.values() if not v.isdigit() and not _DATE.match(v))) if s and len(s) > 1]
                         if self.job.find(unquote("\n".join(strings))):
@@ -740,10 +1161,8 @@ def _redact_pdf(job: _Job, data: bytes, suffix: str) -> tuple[Result, bytes]:
             raise UnsupportedFile("Could not read this PDF. It may be damaged or password-protected") from e
         new = pdfium.PdfDocument.new()
         try:
-            if pdf.get_formtype() in (raw.FORMTYPE_XFA_FULL, raw.FORMTYPE_XFA_FOREGROUND):
+            if not start_forms(pdfium, pdf):
                 job.warnings.append("This is an XFA form, and some of its content may not have been read. Check the result yourself")
-            else:
-                pdf.init_forms()
             pages, places, links = pdf_text(pdfium, pdf)
         except BaseException:
             pdf.close()

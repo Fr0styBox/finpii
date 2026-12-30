@@ -8,6 +8,9 @@ from typing import Callable, Iterator, NamedTuple, Sequence
 _SENTENCE_END = re.compile(r"[.!?。](?=\s)|\n")
 
 
+_PHONE_LIKE = re.compile(r"\+[\d() .-]{7,18}|\(?0(?:[() .-]{0,2}\d){7,10}|1[568]\d\d-\d{4}|\(?\d{3}\)?[ .-]{1,2}\d{3}[ .-]\d{4}|[3689]\d{3}[ -]\d{4}")
+
+
 class Match(NamedTuple):
     type: str
     start: int
@@ -47,6 +50,17 @@ class Context:
         i = bisect_right(self.identities, (end, -1))
         return i > 0 and self.identities[i - 1][1] > start
 
+    def person_in_sentence(self) -> bool:
+        """Like identity_in_sentence, but phone numbers and e-mail addresses do not count, because companies have them too."""
+        start, end = self.sentence()
+        i = bisect_right(self.identities, (end, -1))
+        for a, b in reversed(self.identities[max(0, i - 20):i]):
+            if b <= start:
+                return False
+            if "@" not in self.text[a:b] and not _PHONE_LIKE.fullmatch(self.text[a:b]):
+                return True
+        return False
+
 
 # returns (confirmed?, reason), or None if it is not personal data
 Check = Callable[[re.Match, Context], "tuple[bool, str] | None"]
@@ -65,6 +79,8 @@ class Rule:
         group = "v" if "v" in self.pattern.groupindex else 0
         for m in self.pattern.finditer(text):
             start, end = m.span(group)
+            while start < end and text[end - 1].isspace():
+                end -= 1
             if start == end:
                 continue
             verdict = self.check(m, Context(text, start, end, identities))

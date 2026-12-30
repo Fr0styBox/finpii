@@ -24,8 +24,17 @@ def valid_date(y: int, m: int, d: int) -> bool:
         return False
 
 
+# A word of a recovery phrase. The words left out are not in the BIP-39 list, so 'please use the link from your e-mail' does not match.
+_SEED = r"(?!(?:the|and|your|from|for|with|please|our|are|was|not|but|their|them|those|which|has|its|into)\b)[a-z]{3,8}"
+
+
 def always(reason: str) -> Check:
     return lambda m, c: (True, reason)
+
+
+def named(check: Check) -> Check:
+    """Use a check only when a person is identified in the same sentence. For words that are common in general text."""
+    return lambda m, c: check(m, c) if c.person_in_sentence() else None
 
 
 def birth_check(reason: str) -> Check:
@@ -95,6 +104,7 @@ def bech32_valid(address: str) -> bool:
 
 # ── Rules ───────────────────────────────────────────────
 
+_NEAR_CARD = re.compile(r"카드|card|visa|amex|\d{4}[ -]?\d{4}[ -]?\d{4}", re.I)
 _CARD_LABEL = re.compile(r"(?:카드(?:\s?번호)?(?:은|는)?|card(?:\s?(?:number|no\.?))?(?:\s?is)?)\s?[:]?\s?$", re.I)
 
 
@@ -168,11 +178,16 @@ def common_rules(lang: str) -> tuple[Rule, ...]:
     return (
         Rule("CARD", re.compile(
             rf"{NUM_L}(?:[2-69]\d{{3}}([ -]?)\d{{4}}\1\d{{4}}\1\d{{4}}|3[47]\d{{2}}([ -]?)\d{{6}}\2\d{{5}}|3[068]\d{{2}}([ -]?)\d{{6}}\3\d{{4}}){NUM_R}"), card, 90),
+        # The whole number when it has 17 to 19 digits, or when it runs over two lines. Only with a label and a matching check digit.
+        Rule("CARD", re.compile(r"(?:카드\s?번호|card[\s_]?(?:number|no\.?|#))(?:은|는)?" + SEP + r"(?P<v>\d(?:[ -]?\d){16,18}|(?:\d{4}[ -]?){1,3}\r?\n[ ]?(?:\d{4}[ -]?){0,2}\d{4})(?![\dA-Za-z])", re.I),
+             lambda m, c: (True, t("카드 항목의 값", "labelled as a card number")) if len(digits(m.group("v"))) in (16, 17, 18, 19) and luhn(digits(m.group("v"))) else None, 91),
         Rule("CARD_SECRET", re.compile(r"(?:\b(?:CVC|CVV)2?\b|보안코드|security[\s_\\]*code)\s?(?:번호|\(CV[CV]\))?" + SEP + r"(?P<v>\d{3,4})(?!\d)", re.I),
              always(t("카드 보안코드 항목의 값", "labelled as a card security code")), 86),
         Rule("CARD_SECRET", re.compile(r"(?:유효\s?기간|(?:card\s)?expir(?:y|es|ation)(?:\s?date)?|valid\s?(?:thru|until))" + SEP + r"(?P<v>(?:0[1-9]|1[0-2])\s?/\s?(?:20)?\d{2})(?!\s?/|\d)", re.I),
              always(t("카드 유효기간 항목의 값", "labelled as a card expiry date")), 86),
-        Rule("EMAIL", re.compile(r"(?<![\w.+-])[A-Za-z0-9À-ÖØ-öø-ſ][A-Za-z0-9À-ÖØ-öø-ſ._%+'-]{0,63}@(?:[A-Za-z0-9-]{1,63}\.){1,5}[A-Za-z]{2,24}(?![A-Za-z])"),
+        Rule("CARD_SECRET", re.compile(r"(?<![A-Za-z])exp(?:iry|\.)?(?:\sdate)?\s?[:=]?\s?(?P<v>(?:0[1-9]|1[0-2])\s?/\s?(?:20)?\d{2})(?!\s?/|\d)", re.I),
+             lambda m, c: (True, t("카드번호 옆의 유효기간", "expiry date next to a card number")) if _NEAR_CARD.search(c.before(60)) else None, 86),
+        Rule("EMAIL", re.compile(r"(?<![\w.+-])[A-Za-z0-9À-ÖØ-öø-ſ][A-Za-z0-9À-ÖØ-öø-ſ._%+'-]{0,63}(?:@|%40)(?![\w.-]{1,40}\.(?:png|jpe?g|gif|svg|webp|avif|ico|css|js|woff2?|pdf|zip|gz|tar|docx?|xlsx?|pptx?|hwpx?|txt|csv|json|xml|md|mp[34])(?![\w.-]))(?:[A-Za-z0-9-]{1,63}\.){1,5}[A-Za-z]{2,24}(?![A-Za-z])"),
              always(t("이메일 형식", "email format")), 95),
         Rule("IP", re.compile(r"(?<![\d.])\d{1,3}(?:\.\d{1,3}){3}(?!\d|\.\d)"), ip, 70),
         Rule("IP", re.compile(r"(?<![\w:.])(?=[\da-fA-F:]{0,39}[\da-fA-F])(?:[\da-fA-F]{1,4}:){7}[\da-fA-F]{1,4}(?![\w:])"), ipv6, 71),
@@ -193,10 +208,11 @@ def common_rules(lang: str) -> tuple[Rule, ...]:
              always(t("가상자산 입금 태그 항목의 값", "labelled as a deposit tag")), 92),
         Rule("WALLET_SECRET", re.compile(rf"{word_l}[5KL]{b58}{{50,51}}{word_r}"), wif, 99),
         Rule("WALLET_SECRET", re.compile(
-            rf"(?:개인\s?키|프라이빗\s?키|비밀\s?키|private\s?key|secret\s?key)\s?(?:은|는|is)?\s?[:=]?\s?(?P<v>(?:0x)?[\da-fA-F]{{64}}|{b58}{{86,88}}){word_r}", re.I),
+            rf"(?:개인\s?키|프라이빗\s?키|비밀\s?키|(?:private|secret)[\s_-]?key)[\"']?\s?(?:은|는|is)?\s?[:=]?\s?[\"']?(?P<v>(?:0x)?[\da-fA-F]{{64}}|{b58}{{86,88}}){word_r}", re.I),
              always(t("개인키 항목의 값", "labelled as a private key")), 99),
         Rule("WALLET_SECRET", re.compile(
-            r"(?:니모닉|시드\s?(?:문구|구문|단어)|복구\s?(?:문구|구문|단어)|(?:seed|recovery|mnemonic)\s?(?:phrase|words?)?)[^\n]{0,12}?[:\s]\s?(?P<v>(?-i:[a-z]{3,8}(?:[ ,]{1,2}[a-z]{3,8}){11,23}))(?![A-Za-z])", re.I),
+            r"(?:니모닉|시드\s?(?:문구|구문|단어)|복구\s?(?:문구|구문|단어)|(?:seed|recovery|mnemonic|secret|backup)[\s_-]?(?:phrase|words?)|\b(?:seed|mnemonic|recovery)\b)[^\n]{0,12}?[:\s]\s?[\"']?"
+            rf"(?P<v>(?-i:(?:1[.)]\s?)?{_SEED}(?:(?:[ ,]{{1,2}}|,?[ ]?\r?\n[ ]?)(?:\d{{1,2}}[.)]\s?)?{_SEED}){{11,23}}))(?![A-Za-z])", re.I),
              always(t("지갑 복구 문구 항목의 값", "labelled as a wallet recovery phrase")), 99),
         Rule("TXID", re.compile(
             rf"(?:TX\s?ID|TX\s?Hash|트랜잭션\s?(?:ID|해시)?|거래\s?해시|transaction\s?(?:id|hash))\s?(?:은|는|is)?\s?[:=]?\s?(?P<v>(?:0x)?[\da-fA-F]{{64}}){word_r}", re.I),
@@ -214,7 +230,7 @@ IDENTITY = {"RRN", "FRN", "PASSPORT", "DRIVER_LICENSE", "PERSON", "PHONE", "EMAI
             "BIRTH_DATE", "CI", "CUSTOMS_ID", "NRIC", "CPF_NO", "SSN", "ITIN", "HEALTH_ID", "NINO", "NHS_NO", "TAX_ID", "IBAN", "WALLET"}
 
 _GENERAL = {
-    "ko": (re.compile(r"\s*(?:점|등급|원|회|%)?\s*(?:이상|이하|미만|초과|까지|부터|이내|한도|대상)"),
+    "ko": (re.compile(r"\s*(?:점|등급|원|회|%)?\s*(?:이상|이하|미만|초과|까지|부터|이내|한도|대상|만점|에서\s?\d[\d,]*\s?점?\s?(?:사이|까지|범위))"),
            re.compile(r"(?:최대|최소|최저|최고|평균|상품|예시|기준)[^\n.]{0,8}$")),
     "en": (re.compile(r"\s*(?:or (?:more|less|above|below|higher|lower|over|under)|and (?:above|below|over)|minimum|maximum|limit|\+)", re.I),
            re.compile(r"(?:up to|at least|at most|above|below|over|under|minimum|maximum|average|typical|from|exceed\w*|less than|more than|between|e\.g\.|example)[^\n.]{0,24}$", re.I)),

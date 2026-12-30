@@ -110,7 +110,7 @@ def _unescape(m: re.Match) -> str:
     if raw[1] != "u":
         return raw
     c = json.loads(f'"{raw}"')
-    return c if ord(c[0]) >= 0xA0 and not "\ud800" <= c[0] <= "\udfff" or len(c) == 1 and ord(c) > 0xFFFF else raw
+    return c if ord(c[0]) >= 0xA0 and not "\ud800" <= c[0] <= "\udfff" or len(c) == 1 and (ord(c) > 0xFFFF or " " <= c <= "~" and c not in '"\\<>&') else raw
 
 
 def plain_text(text: str, suffix: str) -> str:
@@ -315,11 +315,26 @@ def _column(ref: str) -> int:
     return max(n - 1, 0)
 
 
+OPERAND = r'(?:"(?:[^"]|"")*"|\d+(?:\.\d+)?)'
+CHAIN = re.compile(rf'(?<![\w.$"]){OPERAND}(?:\s*&\s*{OPERAND})*(?![\w."(!])')
+
+
+def literal(formula: str) -> str | None:
+    """The result of a formula made only of fixed text and numbers, such as "SSN: "&"218-57-4812". None for any other formula."""
+    formula = formula.strip().removeprefix("=").strip()
+    if not CHAIN.fullmatch(formula):
+        return None
+    return "".join(p[1:-1].replace('""', '"') if p[0] == '"' else p for p in re.findall(OPERAND, formula))
+
+
 def _cell(c: ElementTree.Element, shared: list[str], dates: set[int], base: datetime) -> str:
     kind = c.get("t", "n")
     if kind == "inlineStr":
         return "".join(t.text or "" for t in c.iter() if _tag(t) == "t")
     value = next((e.text or "" for e in c if _tag(e) == "v"), "")
+    if not value:
+        # Files written by programs often have formulas without a stored result.
+        return literal(next((e.text or "" for e in c if _tag(e) == "f"), "")) or ""
     if kind == "s":
         return shared[int(value)] if value else ""
     if kind != "n" or not value:
@@ -353,6 +368,7 @@ def _pdf(data: bytes) -> Document:
         except pdfium.PdfiumError as e:
             raise UnsupportedFile("Could not read this PDF. It may be damaged or password-protected") from e
         try:
+            start_forms(pdfium, pdf)
             for i in range(len(pdf)):
                 page = pdf[i]
                 body = page.get_textpage()
@@ -364,6 +380,14 @@ def _pdf(data: bytes) -> Document:
         finally:
             pdf.close()
     return Document("\n\n".join(pages), pdf_warnings(pages))
+
+
+def start_forms(pdfium, pdf) -> bool:
+    """Needed to read values that a form box takes from its parent field. Returns False for XFA forms, which PDFium cannot load."""
+    if pdf.get_formtype() in (pdfium.raw.FORMTYPE_XFA_FULL, pdfium.raw.FORMTYPE_XFA_FOREGROUND):
+        return False
+    pdf.init_forms()
+    return True
 
 
 def pdf_warnings(pages: list[str]) -> list[str]:
@@ -426,6 +450,15 @@ def _pdf_annotations(raw, page) -> list[tuple[int, dict[str, str], Box]]:
                 buffer = ctypes.create_string_buffer(size)
                 raw.FPDFAnnot_GetStringValue(annot, key.encode(), ctypes.cast(buffer, ctypes.POINTER(raw.FPDF_WCHAR)), size)
                 values[key] = buffer.raw[:size].decode("utf-16-le", "replace").rstrip("\0")
+            if page.formenv and raw.FPDFAnnot_GetSubtype(annot) == raw.FPDF_ANNOT_WIDGET and not (values["T"] and values["V"]) and \
+                    raw.FPDFAnnot_GetFormFieldType(page.formenv, annot) in (raw.FPDF_FORMFIELD_TEXTFIELD, raw.FPDF_FORMFIELD_COMBOBOX, raw.FPDF_FORMFIELD_LISTBOX):
+                # Several boxes can share one field, and then the name and value are on the parent.
+                for key, read in (("T", raw.FPDFAnnot_GetFormFieldName), ("V", raw.FPDFAnnot_GetFormFieldValue)):
+                    if not values[key]:
+                        size = read(page.formenv, annot, None, 0)
+                        buffer = ctypes.create_string_buffer(size)
+                        read(page.formenv, annot, ctypes.cast(buffer, ctypes.POINTER(raw.FPDF_WCHAR)), size)
+                        values[key] = buffer.raw[:size].decode("utf-16-le", "replace").rstrip("\0")
             values["URI"] = ""
             link = raw.FPDFAnnot_GetLink(annot)
             action = raw.FPDFLink_GetAction(link) if link else None
