@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 from .common import NUM_L as _NUM_L, NUM_R as _NUM_R
 from .common import always as _always, birth_check, common_rules, crypto_facts, digits as _digits, fact, facts, luhn, named, valid_date as _valid_date
-from .korean import everyday, name_score, noun_is, noun_like, ordinary, strictly_ordinary
+from .korean import everyday, given_count, name_score, noun_is, noun_like, ordinary, strictly_ordinary
 from .rules import Check, Context, Rule
 from .tables import is_title
 
@@ -147,7 +147,17 @@ def _looks_like_name(name: str) -> bool:
     if name in _NOT_NAMES or name[:2] in _NOT_NAMES and len(name) == 3 and name[2] in "은는이가을를의에도로와과별률율용":
         return False
     given = name[2:] if name[:2] in _COMPOUND.split("|") and len(name) > 2 else name[1:]
-    return all(c in _GIVEN for c in given)
+    return _given(given) and (all(c in _GIVEN for c in given) or not strictly_ordinary(name))  # not 강연회 or 강우량
+
+
+def _name_like(name: str) -> bool:
+    """The same for names with any surname."""
+    return all(c in _GIVEN for c in name[1:3]) or len(name) == 3 and _given(name[1:]) and not strictly_ordinary(name)
+
+
+def _given(given: str) -> bool:
+    """Can it be a given name? Uncommon syllables, as in 종필 or 갑수, count when people really have that name."""
+    return all(c in _GIVEN for c in given) or given_count("-" + given) > 0
 
 
 # Labels at the start of a line, followed by a colon. Not names.
@@ -170,8 +180,14 @@ def _sure(name: str) -> bool:
     return not noun_like(name)
 
 
+# what customers do or have, as in '고객 ○○○ 상담'
+_DEALS = "상담|문의|방문|내방|신청|접수|요청|통화|연락|계좌|대출|계약|가입|해지|민원|본인|명의"
+
+
 def _statement(name: str, m: re.Match, c: Context) -> bool:
     """Is it a statement such as '고객 대상이며' (is for customers)? What follows a name field ('성명은 …이며') is a name."""
+    if name[2:] == "임" and name[0] in "봉맹탁빈피편옥왕육좌마길목" and given_count(name) >= 10 and re.match(rf"{_JOSA}?\s(?:{_DEALS})", c.after(12)):
+        return False  # '고객 봉정임 상담': a sentence that ends in 임 has nothing after it
     return noun_is(name, _word(m, c)) and not re.search(r"(?:명|성\s?함|이\s?름)\s?(?:은|는|이|인)?\s{0,3}$", c.before(12))
 
 
@@ -198,7 +214,7 @@ def _spaced_name(m: re.Match, c: Context):
 
 def _rare_after_label(m: re.Match, c: Context):
     name = m.group("v")
-    if name in _NOT_NAMES or name[:2] in _NOT_NAMES or _LABEL_WORD.match(name) or not all(ch in _GIVEN for ch in name[1:3]) or everyday(name, _word(m, c), cue=True) or _statement(name, m, c):
+    if name in _NOT_NAMES or name[:2] in _NOT_NAMES or _LABEL_WORD.match(name) or not _name_like(name) or everyday(name, _word(m, c), cue=True) or _statement(name, m, c):
         return None
     return False, "사람을 가리키는 말 뒤의 드문 성씨"
 
@@ -207,7 +223,7 @@ def _speaker(m: re.Match, c: Context):
     name = m.group("v")
     if name in _NOT_NAMES or name[:2] in _NOT_NAMES or _LABEL_WORD.match(name) or name[-1] in "자일명" and name[:2] + "자" in _NOT_NAMES:
         return None
-    if not all(ch in _GIVEN for ch in name[1:]):
+    if not _given(name[1:]):
         return None
     return name[0] in _COMMON, "대화나 발신인 표시의 이름"
 
@@ -375,7 +391,7 @@ RULES: tuple[Rule, ...] = (
 
     Rule("PERSON", re.compile(rf"(?<![가-힣]){_PERSON_LABEL}(?P<sep>(?:인|은|는|이)?\s{{0,3}}[:|]\s{{0,3}}|(?:인|은|는)?\s{{1,3}}|\()(?P<v>{_NAME})(?=(?:\s?{_TITLE})?{_JOSA}?(?![가-힣]))"), _person_label, 52),
     Rule("PERSON", re.compile(rf"(?<![가-힣])(?P<v>{_NAME})(?=\s?{_TITLE}(?:{_JOSA}|께서는|께는|에게는|의|이신|이시|\W|$))"), _person_title, 51),
-    Rule("PERSON", re.compile(rf"(?<![가-힣])(?P<v>{_NAME})(?=\s{{0,2}}[(,/|\t:]?\s{{0,2}}(?:\+?82|01[016-9]|\d{{6}}-[1-8]|[A-Za-z0-9._%+-]{{1,64}}@))"), _person_adjacent, 50),
+    Rule("PERSON", re.compile(rf"(?<![가-힣])(?P<v>{_NAME})(?=[\"']?\s{{0,2}}[(<,/|\t:]?\s{{0,2}}(?:\+?82|01[016-9]|\d{{6}}-[1-8]|[A-Za-z0-9._%+-]{{1,64}}@))"), _person_adjacent, 50),
     Rule("PERSON", re.compile(r"(?<![가-힣])(?P<v>[가-힣]{3,4})(?=\s?님(?![가-힣]|\s?들)|\s?님(?:께|의|은|이|을))"), _person_any, 20),
     Rule("PERSON", re.compile(rf"(?<![가-힣])(?P<v>[가-힣]{{3}})(?=\s?(?:학생|사원|대리|과장|차장|부장|팀장|교수|변호사|선생|고객|회원|환자|매니저|상담원|주무관)(?:님|{_JOSA})?(?![가-힣]))"), _rare_after_label, 19),
     Rule("PERSON", re.compile(r"(?<![가-힣])(?P<v>[가-힣]{3,4}?)(?=(?:은|는|이|가)?\s?\((?:연락처|전화|생년|주민|이메일|아이디|[A-Za-z0-9._%+-]{1,64}@|0\d{1,2}-))"), _rare_after_label, 19),

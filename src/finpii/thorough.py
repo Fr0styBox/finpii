@@ -12,7 +12,7 @@ from .common import valid_date
 from .english import MONTHS, NAME, TITLE_WORDS, _CAPS_NAME, _FIRST, _NOT_NAME, _PLACE, _SURNAME_FIRST, _WORD
 from .names import NameRule
 from .korean import everyday, known_place, name_score, ordinary, strictly_ordinary
-from .kr import _GIVEN, _JOSA, _LABEL_WORD, _NOT_NAMES, _TITLE
+from .kr import _JOSA, _LABEL_WORD, _NOT_NAMES, _TITLE, _given
 from .rules import Check, Context, Rule
 
 
@@ -55,7 +55,7 @@ def _ko_name(m: re.Match, c: Context):
     name = m.group("v")
     if name in _NOT_NAMES or _LABEL_WORD.match(name) or everyday(name, _ko_word(m, c)) or name_score(name) < 3000 and ordinary(name):
         return None
-    if not all(ch in _GIVEN for ch in name[-2:]):
+    if not _given(name[-2:]):
         return None
     return False, "이름일 수도 있는 낱말"
 
