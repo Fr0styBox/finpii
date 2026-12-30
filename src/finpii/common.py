@@ -187,7 +187,7 @@ def common_rules(lang: str) -> tuple[Rule, ...]:
              always(t("카드 유효기간 항목의 값", "labelled as a card expiry date")), 86),
         Rule("CARD_SECRET", re.compile(r"(?<![A-Za-z])exp(?:iry|\.)?(?:\sdate)?\s?[:=]?\s?(?P<v>(?:0[1-9]|1[0-2])\s?/\s?(?:20)?\d{2})(?!\s?/|\d)", re.I),
              lambda m, c: (True, t("카드번호 옆의 유효기간", "expiry date next to a card number")) if _NEAR_CARD.search(c.before(60)) else None, 86),
-        Rule("EMAIL", re.compile(r"(?<![\w.+-])[A-Za-z0-9À-ÖØ-öø-ſ][A-Za-z0-9À-ÖØ-öø-ſ._%+'-]{0,63}(?:@|%40)(?![\w.-]{1,40}\.(?:png|jpe?g|gif|svg|webp|avif|ico|css|js|woff2?|pdf|zip|gz|tar|docx?|xlsx?|pptx?|hwpx?|txt|csv|json|xml|md|mp[34])(?![\w.-]))(?:[A-Za-z0-9-]{1,63}\.){1,5}[A-Za-z]{2,24}(?![A-Za-z])"),
+        Rule("EMAIL", re.compile(r"(?<![\w.+-])[A-Za-z0-9À-ÖØ-öø-ſ][A-Za-z0-9À-ÖØ-öø-ſ._%+'-]{0,63}(?:@|%40)(?![\w.-]{1,40}\.(?:png|jpe?g|gif|svg|webp|avif|ico|css|js|woff2?|pdf|zip|gz|tar|docx?|xlsx?|pptx?|hwpx?|txt|csv|json|xml|md|mp[34])(?![\w.-]))(?:[A-Za-z0-9_-]{1,63}\.){1,5}[A-Za-z]{2,24}(?![A-Za-z])"),
              always(t("이메일 형식", "email format")), 95),
         Rule("IP", re.compile(r"(?<![\d.])\d{1,3}(?:\.\d{1,3}){3}(?!\d|\.\d)"), ip, 70),
         Rule("IP", re.compile(r"(?<![\w:.])(?=[\da-fA-F:]{0,39}[\da-fA-F])(?:[\da-fA-F]{1,4}:){7}[\da-fA-F]{1,4}(?![\w:])"), ipv6, 71),

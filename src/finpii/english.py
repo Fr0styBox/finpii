@@ -220,6 +220,7 @@ def english_rules(currency: str, plain_number: str, *, credit_score: str = r"\d{
         Rule("PERSON", re.compile(
             rf"(?i:(?<![A-Za-z])(?:(?<![A-Za-z] )name|(?:full|legal|customer|client|patient|applicant|borrower|employee|member|insured|student|tenant|cardholder|contact)[ _]name|patient|applicant|borrower|beneficiary|payee|payer|insured|employee|tenant|guarantor|account holder|card ?holder|policy ?holder|spouse|physician|doctor)"
             rf"[\"'*]{{0,3}}\s?[:=][*\"'\s]{{0,6}})(?P<v>{_LAST_FIRST})(?![A-Za-z])"), _last_first, 53),
+        Rule("PERSON", re.compile(rf"\"(?P<v>{_LAST_FIRST})\"(?=\s?<[^<>@\s]{{1,64}}@)"), _last_first, 53),  # "Carter, John" <john@example.com>
         Rule("PERSON", re.compile(rf"(?i:(?<![A-Za-z])(?:(?:first|last|family|given|middle)[ _]name|surname|forename)[\"'*]{{0,3}}(?:\s?[:=][*\"'\s]{{0,6}}|\sis\s))(?P<v>{_WORD}(?:[ ]{_WORD}){{0,3}})(?![A-Za-z])"), person("labelled as a name"), 51),
         Rule("PERSON", re.compile(rf"(?<![A-Za-z])(?:Mr|Mrs|Ms|Mx|Miss|Mister|Mdm|Madam|Madame|Dr|Doctor|Prof|Professor|MR|MRS|MS|MDM|DR)\.? (?P<v>{NAME}|{_CAPS_NAME}|{_WORD})(?![A-Za-z])"),
              person("name after a title"), 51),

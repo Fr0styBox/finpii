@@ -248,10 +248,10 @@ def test_nothing_is_saved_when_a_value_is_left(tmp_path, monkeypatch):
     assert not g.exists()
 
 
-@pytest.mark.parametrize("suffix", [".hwp", ".eml", ".png"])
+@pytest.mark.parametrize("suffix", [".hwp", ".png"])
 def test_formats_that_cannot_be_masked_say_so(suffix):
     with pytest.raises(UnsupportedFile):
-        masked(b"\xd0\xcf\x11\xe0abc" if suffix == ".hwp" else b"Subject: a\n\nb", suffix)
+        masked(b"\xd0\xcf\x11\xe0abc" if suffix == ".hwp" else b"x", suffix)
 
 
 def test_exploding_workbook_is_refused():

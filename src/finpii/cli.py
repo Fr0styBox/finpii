@@ -20,7 +20,7 @@ def _parser() -> argparse.ArgumentParser:
     out = p.add_mutually_exclusive_group()
     out.add_argument("--json", action="store_true", help="print the result as JSON")
     out.add_argument("--redact", action="store_true", help="print the text with what was found masked")
-    out.add_argument("-o", "--output", metavar="FILE", help="save a masked copy with the original layout to this file (txt, csv, json, html, docx, xlsx, pptx, hwpx, pdf)")
+    out.add_argument("-o", "--output", metavar="FILE", help="save a masked copy with the original layout to this file (txt, csv, json, html, eml, docx, xlsx, pptx, hwpx, pdf)")
     p.add_argument("--overwrite", action="store_true", help="replace the --output file if it exists (the original is never changed)")
     p.add_argument("--show-text", action="store_true", help="include the original text in the list and the JSON")
     p.add_argument("--policy", help="JSON file with a level policy")

@@ -14,7 +14,11 @@ import posixpath
 import re
 import tempfile
 import zipfile
+from base64 import encodebytes
 from bisect import bisect_right
+from email import message_from_bytes, policy
+from email.header import Header
+from email.message import Message
 from html import unescape as unescape_html
 from itertools import islice
 from math import ceil
@@ -25,12 +29,12 @@ from xml.etree.ElementTree import Element
 from xml.sax.saxutils import escape, unescape
 
 from .common import IDENTITY
-from .files import (CHAIN, PIECES, TEXT_TYPES, Package, Piece, UnsupportedFile, _PDF_LOCK, _column, _need, _pdf_annotations, _sniff, _tag, _text,
-                    decode_as, html_pieces, literal, pdf_text, pdf_warnings, plain_text, read_bytes, sheet_parts, start_forms)
+from .files import (CHAIN, MAIL_HEADERS, PIECES, TEXT_TYPES, MailPart, Package, Piece, UnsupportedFile, _PDF_LOCK, _column, _need, _pdf_annotations, _sniff, _tag, _text,
+                    decode_as, html_pieces, literal, mail_headers, mail_parts, mail_pieces, pdf_text, pdf_warnings, plain_text, read_bytes, sheet_parts, start_forms)
 from .tables import csv_rows
 from .types import Entity, Result, Status
 
-REDACTABLE = (TEXT_TYPES | {".html", ".htm", ".pdf", *PIECES}) - {""}
+REDACTABLE = (TEXT_TYPES | {".html", ".htm", ".eml", ".pdf", *PIECES}) - {""}
 
 
 class RedactionError(RuntimeError):
@@ -58,6 +62,7 @@ class _Job:
         self.cells: dict[str, str] = {}    # full value of a masked cell: label (used to find copies in pivots and charts)
         self.warnings: list[str] = []
         self.hidden = 0
+        self.around: tuple[str, list[Edit]] | None = None  # what an email says about one of its parts: (text of the part, edits)
         self._names: dict[str, str] = {}
 
     def picked(self, result: Result) -> list[Entity]:
@@ -92,7 +97,10 @@ class _Job:
         result = self.scan(text)
         picked = self.picked(result)
         self.learn(picked)
-        return result, self.merge([Edit(e.start, e.end, e.label) for e in picked], self.find(text))
+        edits = self.merge([Edit(e.start, e.end, e.label) for e in picked], self.find(text))
+        if self.around and self.around[0] == text:
+            edits, self.around = self.merge(edits, self.around[1]), None
+        return result, edits
 
     def side(self, text: str, confirmed_only: bool = False) -> list[Edit]:
         """Text outside the main body."""
@@ -374,10 +382,11 @@ def _in_tags(source: str, edits: list[Edit]) -> str:
                 pos, close = a, b
         else:
             j = bisect_right(tag_starts, e.start) - 1
-            if j >= 0 and e.start < tags[j][1]:
+            address = j >= 0 and e.start == tags[j][0] + 1 and "@" in source[e.start:e.end]  # '<a@example.com>' written without &lt;
+            if j >= 0 and e.start < tags[j][1] and not address:
                 continue  # between the attributes, so not a value
             # Outside tags, as in a script: up to the next tag or the end of the string.
-            stop = re.search(r"""<(?=[/A-Za-z!])|"|'(?=\s?[;,)}\]])|-->""", source[e.start:e.end])
+            stop = None if address else re.search(r"""<(?=[/A-Za-z!])|"|'(?=\s?[;,)}\]])|-->""", source[e.start:e.end])
             end = e.start + stop.start() if stop else e.end
             if end == e.start:
                 continue
@@ -1300,17 +1309,184 @@ def _picture(pdfium, pdf, page, new, boxes: list, dpi: int) -> None:
     bitmap.close()
 
 
+# ── Email ───────────────────────────────────────────────
+
+def _words(text: str) -> str:
+    """Header text as ASCII."""
+    return Header(text, "utf-8", maxlinelen=70).encode(linesep="\n") if text.strip() else text
+
+
+def _header(title: str, value: str) -> str:
+    if title in ("Subject", "Date"):
+        value = value if value.isascii() and "=?" not in value else _words(value)
+    else:  # Encode names only, so that addresses that stay still work.
+        value = re.sub(r"(^|[,;:]\s*)([^<>,;:\"]*\[[^<>,;:\"]*?)(?=\s*<)", lambda m: f'{m[1]}"{m[2]}"' if m[2].isascii() else m[0], value)
+        value = re.sub(r"""\"([^"]*[^\x00-\x7f][^"]*)\"|((?:(?![<>,;:\s])[\x00-\x7f])*[^\x00-\x7f](?:[^<>,;:]*[^<>,;:\s])?)""", lambda m: _words(m[1] or m[2]), value)
+    # Lines may not be longer than 998 characters.
+    line, out = f"{title}:", []
+    for word in value.split():
+        if len(line) + len(word) > 76 and line != f"{title}:":
+            out.append(line)
+            line = ""
+        line += f" {word}"
+    return "\n".join([*out, line])
+
+
+def _file_name(key: str, name: str) -> str:
+    if name.isascii() and len(name) < 60 and not re.search(r'[\x00-\x1f"\\]', name):
+        return f';\n {key}="{name}"'
+    # RFC 2231. Long names go over several lines.
+    marks = ["%%%02X" % b if not chr(b).isalnum() or b > 127 else chr(b) for b in name.encode()]
+    size = 18 if max(map(len, marks), default=0) > 1 else 50
+    rows = [marks[i:i + size] for i in range(0, len(marks), size)] or [[]]
+    start = "utf-8''"
+    if len(rows) == 1:
+        return f";\n {key}*=utf-8''{''.join(rows[0])}"
+    return "".join(f";\n {key}*{i}*={'' if i else start}{''.join(row)}" for i, row in enumerate(rows))
+
+
+def _redact_mail(job: _Job, data: "bytes | Message", suffix: str = ".eml", depth: int = 0) -> tuple[Result, bytes]:
+    """Build the email again from what was read and masked. Anything that was not read, such as routing headers, stays behind."""
+    message = message_from_bytes(data, policy=policy.default) if isinstance(data, bytes) else data
+    headers, parts = mail_headers(message), mail_parts(message, depth)
+    pieces = mail_pieces(headers, parts)
+    text = _text(pieces)
+    result, edits = job.main(text)
+    edits = job.merge(edits, job.find(text))
+    new = {c.at: c.new for c in _changes(pieces, edits, lambda e, at: f"[{e.label}]")}
+    where, pos = {}, 0
+    for s, at in pieces:
+        if at:
+            where[at] = pos
+        pos += len(s)
+    # Senders and recipients are often named again in the text, for example in a signature.
+    people = sum(len(s) for s, at in pieces[:3 * len(headers)])
+    for e in job.picked(result):
+        if e.type == "PERSON" and e.end <= people and (" " in e.text and len(e.text) > 5 or "가" <= e.text[0] <= "힣" and len(e.text) > 2):
+            job.values.setdefault(e.text, e.label)
+    seen = _Job(job.scan, (), False, 0)
+    seen.values = {" ".join(text[e.start:e.end].split()): e.label for e in edits if e.end - e.start > 2}
+    top = "".join(f"{title}: {value}\n" for title, value in headers) + "\n"
+    pictures = {p.part["Content-ID"].strip("<> \t\r\n"): f"picture{i}" for i, p in enumerate(parts)
+                if p.part.get_content_maintype() == "image" and p.part["Content-ID"] and len(p.part["Content-ID"]) > 4}
+    shown: set[str] = set()
+
+    def html(raw: bytes) -> bytes:
+        def swap(m: re.Match) -> str:
+            shown.add(k := unquote(unescape_html(m[1])))
+            return f"cid:{pictures[k]}" if k in pictures else "cid:"
+        source, encoding = decode_as(raw)
+        return re.sub(r"""cid:([^"'\s>)]+)""", swap, source, flags=re.I).encode(encoding)
+
+    done: dict[int, tuple[str, str]] = {}
+    names: list[str] = []
+    for i, p in enumerate(parts):
+        ending = posixpath.splitext(p.name)[1]
+        name = new.get(("name", i), p.name)
+        names.append(name if name.lower().endswith(ending.lower()) else name + ending)
+
+    def body(i: int, p: MailPart) -> bytes | None:
+        if p.kind not in REDACTABLE:
+            return None
+        if p.copy:
+            here = [Edit(e.start - len(top), e.end - len(top), e.label) for e in job.picked(job.scan(top + p.text)) if e.start >= len(top)]
+            job.around = p.text, job.merge(here, seen.find(p.text))
+        else:
+            a = where["text", i]
+            job.around = p.text, [Edit(max(e.start - a, 0), min(e.end - a, len(p.text)), e.label) for e in edits if e.start < a + len(p.text) and e.end > a]
+        cells, job.cells = job.cells, {}
+        try:
+            if p.kind == ".eml":
+                return _redact_mail(job, p.data, depth=depth + 1)[1]
+            return _WRITERS.get(p.kind, _redact_text)(job, html(p.data) if p.kind in (".html", ".htm") else p.data, p.kind)[1]
+        except RedactionError:
+            raise
+        except _BROKEN:
+            return None
+        finally:
+            job.around, job.cells = None, cells
+
+    order = sorted(range(len(parts)), key=lambda i: parts[i].kind not in (".html", ".htm"))  # HTML first: it says which pictures are shown
+    for i in order:
+        p = parts[i]
+        kind, extra = p.part.get_content_type(), ""
+        identity = p.part["Content-ID"]
+        picture = identity and pictures.get(identity.strip("<> \t\r\n"))
+        out = body(i, p)
+        if out is None and picture and identity.strip("<> \t\r\n") in shown:
+            out = p.part.get_payload(decode=True)
+            job.warnings.append("Text inside pictures was not masked. Check the pictures yourself")
+        if out is None:
+            job.warnings.append(f"Removed an attachment that cannot be masked: {p.name or kind}")
+            kind, out, names[i] = "text/plain", f"[Attachment removed{': ' * bool(names[i])}{names[i]}]".encode(), ""
+        elif p.kind:
+            job.warnings += [f"{p.name}: {w}" if p.name else w for w in p.warnings if w.strip() and (p.name or p.kind == ".eml")]
+        if not re.fullmatch(r"[\w.+-]+/[\w.+-]+", kind) or kind.startswith("message/") and p.kind != ".eml":
+            kind = "text/plain"
+        if not names[i] and kind.startswith("text/"):
+            extra = "; charset=utf-8"
+            for key, allowed in (("format", "flowed"), ("delsp", "yes"), ("method", "request|reply|cancel|publish")):
+                if re.fullmatch(allowed, value := str(p.part.get_param(key, "")).lower()):
+                    extra += f"; {key}={value}"
+        lines = f"Content-Type: {kind}{extra}{_file_name('name', names[i]) if names[i] else ''}\n"
+        if names[i]:
+            lines += f"Content-Disposition: {'inline' if picture else 'attachment'}{_file_name('filename', names[i])}\n"
+        if picture:
+            lines += f"Content-ID: <{picture}>\n"
+        if kind == "message/rfc822":
+            done[id(p.part)] = lines + "Content-Transfer-Encoding: 7bit\n", out.decode("ascii").replace("\r\n", "\n")
+        else:
+            done[id(p.part)] = lines + "Content-Transfer-Encoding: base64\n", encodebytes(out).decode("ascii")
+
+    count = 0
+
+    def build(part: Message) -> tuple[str, str]:
+        nonlocal count
+        if id(part) in done:
+            return done[id(part)]
+        count += 1
+        edge = f"=_finpii_{depth}_{count}"  # base64 never holds =_
+        kind = part.get_content_subtype()
+        inner = "".join(f"--{edge}\n{head}\n{content}\n" for head, content in map(build, part.get_payload()))
+        return f'Content-Type: multipart/{kind if kind in ("alternative", "related") else "mixed"}; boundary="{edge}"\n', f"{inner}--{edge}--\n"
+
+    head, content = build(message)
+    masked = [(title, new.get(("header", i), value)) for i, (title, value) in enumerate(headers)]
+    mail = "".join(_header(*h) + "\n" for h in masked) + "MIME-Version: 1.0\n" + head + "\n" + content
+    if any(k.lower() not in {h.lower() for h in MAIL_HEADERS} and not k.lower().startswith(("content-", "mime-")) for k in message.keys()):
+        note = "Technical email headers, such as Received, Message-ID and signatures, were removed"
+        if note not in job.warnings:
+            job.warnings.append(note)
+    if not depth and any(p.defects for p in message.walk()):
+        job.warnings.append("This email is damaged, so some of it may not have been read. Check the result yourself")
+    if isinstance(data, bytes) and b"\r\n" in data[:2000]:
+        mail = mail.replace("\n", "\r\n")
+    saved = mail.encode("ascii")
+    check = message_from_bytes(saved, policy=policy.default)
+    again, back = mail_parts(check, depth), mail_headers(check)
+    bare = lambda s: re.sub(r'[\s"]', "", s)
+    if [(k, bare(v)) for k, v in back] != [(k, bare(v)) for k, v in masked] or [p.name for p in again] != names:
+        raise RedactionError("Nothing was saved: the masked copy did not read back as expected")
+    if job.find(_text(mail_pieces(back, again))) or any(job.find(p.text) for p in again):
+        raise RedactionError("Nothing was saved: a masked value is still in the email")
+    return result, saved
+
+
 # ── Saving ──────────────────────────────────────────────
+
+_BROKEN = (UnsupportedFile, zipfile.BadZipFile, SyntaxError, KeyError, IndexError, OSError, ValueError)
+_WRITERS = {".pdf": _redact_pdf, ".html": _redact_html, ".htm": _redact_html, ".eml": _redact_mail, **{s: _redact_office for s in PIECES}}
+
 
 def redact_bytes(scan: Callable[[str], Result], data: bytes, suffix: str, levels: Iterable[int] = (1, 2, 3), include_suspected: bool = True,
                  dpi: int = 200) -> tuple[Result, bytes]:
     suffix = _sniff(data, suffix.lower())
-    if suffix in (".hwp", ".eml") or suffix not in REDACTABLE | {""}:
+    if suffix not in REDACTABLE | {""}:
         hint = " Save it as hwpx in Hancom Office and try again." if suffix == ".hwp" else ""
         raise UnsupportedFile(f"Cannot save a masked copy of {suffix} files.{hint} (supported: {', '.join(sorted(REDACTABLE))})")
     read_bytes(data, suffix)  # gives a clear error here if the file cannot be read
     job = _Job(scan, levels, include_suspected, dpi)
-    how = _redact_pdf if suffix == ".pdf" else _redact_html if suffix in (".html", ".htm") else _redact_office if suffix in PIECES else _redact_text
+    how = _WRITERS.get(suffix, _redact_text)
     for last in (False, False, True):
         known = len(job.values)
         try:
@@ -1321,7 +1497,7 @@ def redact_bytes(scan: Callable[[str], Result], data: bytes, suffix: str, levels
             if last or len(job.values) == known:
                 raise
             job.warnings, job.hidden, job.cells = [], 0, {}
-        except (zipfile.BadZipFile, SyntaxError, KeyError, IndexError, OSError, ValueError) as e:
+        except _BROKEN as e:
             if isinstance(e, UnsupportedFile):
                 raise
             raise UnsupportedFile(f"Could not edit this {suffix} file. Part of it may be damaged ({type(e).__name__})") from e

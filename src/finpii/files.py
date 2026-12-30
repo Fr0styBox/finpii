@@ -14,8 +14,11 @@ import struct
 import threading
 import zipfile
 import zlib
+from base64 import b64decode
+from binascii import a2b_qp
 from datetime import datetime, timedelta
 from email import message_from_bytes, policy
+from email.message import Message
 from html import unescape
 from html.parser import HTMLParser
 from pathlib import Path
@@ -80,6 +83,8 @@ def _sniff(data: bytes, suffix: str) -> str:
     if data.startswith(b"\xd0\xcf\x11\xe0"):
         if suffix != ".hwp" and suffix in (".xls", ".doc", ".ppt"):
             raise UnsupportedFile(f"Old Office files ({suffix}) are not supported. Save the file as {suffix}x and try again")
+        if suffix == ".msg":
+            raise UnsupportedFile("Outlook files (.msg) are not supported. Save the email as .eml and try again")
         if suffix in (".docx", ".xlsx", ".pptx", ".xlsm"):
             raise UnsupportedFile("Password-protected Office files cannot be read")
         return ".hwp"
@@ -653,29 +658,163 @@ def _html(data: bytes) -> Document:
     return Document(_html_text(decode(data)), [])
 
 
-def _eml(data: bytes, depth: int = 0) -> Document:
-    message = message_from_bytes(data, policy=policy.default)
-    out = [f"{k}: {message[k]}" for k in ("From", "To", "Cc", "Subject", "Date") if message[k]]
-    warnings: list[str] = []
-    body = message.get_body(("plain", "html"))
-    if body is not None:
-        content = body.get_content()
-        out += ["", _html_text(content) if body.get_content_subtype() == "html" else content]
-    for part in message.iter_attachments():
-        name = part.get_filename() or "attachment"
-        suffix = Path(name).suffix.lower()
-        payload = part.get_payload(decode=True)
-        if payload is None or suffix not in SUPPORTED or not suffix or suffix == ".eml" and depth >= 3:
-            warnings.append(f"Could not read an attachment: {name}")
+# Headers people read. The rest is left out: routing, signatures and other notes between mail servers.
+MAIL_HEADERS = ("From", "To", "Cc", "Bcc", "Reply-To", "Subject", "Date")
+_MAIL_TYPES = {"text/html": ".html", "text/csv": ".csv", "application/json": ".json", "application/pdf": ".pdf", "message/rfc822": ".eml",
+               "application/vnd.openxmlformats-officedocument.wordprocessingml.document": ".docx",
+               "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": ".xlsx",
+               "application/vnd.openxmlformats-officedocument.presentationml.presentation": ".pptx"}
+
+
+class MailPart(NamedTuple):
+    """One part of an email: a body, an attachment or a picture."""
+    part: Message
+    name: str                    # file name, empty for a body
+    kind: str                    # extension that says how to read it, empty if it cannot be read
+    data: "bytes | Message"
+    text: str
+    warnings: list[str]
+    copy: bool = False           # an HTML version that says the same as the plain text
+
+
+# Email programs often name an older code page than the one they use.
+_CHARSETS = {"euc-kr": "cp949", "ks_c_5601-1987": "cp949", "ksc5601": "cp949", "gb2312": "gb18030", "gbk": "gb18030", "shift_jis": "cp932", "iso-8859-1": "cp1252"}
+_ENCODED_WORD = re.compile(r"=\?([^?\s*]+)(?:\*[^?\s]*)?\?([bBqQ])\?([^?\r\n]*)\?=")
+
+
+def _mail_decode(data: bytes, charset: str | None) -> str:
+    """Always gives text. Text that is skipped here would stay unseen in a masked copy."""
+    charset = (charset or "us-ascii").lower()
+    try:
+        text = decode(data) if charset in ("us-ascii", "ascii") else data.decode(_CHARSETS.get(charset, charset), "replace")
+    except (LookupError, ValueError):
+        text = data.decode("utf-8", "replace")
+    return text.replace("\0", "")
+
+
+def _word_bytes(text: str, kind: str) -> bytes:
+    raw = text.encode("ascii", "ignore")
+    if kind in "qQ":
+        return a2b_qp(raw, header=True)
+    raw = re.sub(rb"[^A-Za-z0-9+/]", b"", raw)
+    return b64decode(raw[:len(raw) - (len(raw) % 4 == 1)] + b"==")
+
+
+def _mail_text(raw: str) -> str:
+    """A header value as people see it. Damaged addresses are kept, since they can still hold a name."""
+    if any("\udc80" <= c <= "\udcff" for c in raw):
+        raw = _mail_decode(raw.encode("utf-8", "surrogateescape"), None)
+    raw = re.sub(r"(?<=\?=)\s+(?==\?)", "", raw)
+    words: list[tuple[str, bytes]] = []
+    out, pos = [], 0
+
+    def flush() -> None:
+        # One letter can be split over two words, so put the bytes of neighbours together first.
+        out.extend(_mail_decode(data, charset) for charset, data in words)
+        words.clear()
+
+    for m in _ENCODED_WORD.finditer(raw):
+        if m.start() > pos:
+            flush()
+            out.append(raw[pos:m.start()])
+        data, charset = _word_bytes(m[3], m[2]), m[1].lower()
+        if words and words[-1][0] == charset:
+            words[-1] = charset, words[-1][1] + data
+        else:
+            words.append((charset, data))
+        pos = m.end()
+    flush()
+    return re.sub(r"\s*[\r\n]\s*", " ", "".join(out) + raw[pos:]).strip()
+
+
+def mail_headers(message: Message) -> list[tuple[str, str]]:
+    out = []
+    for title in MAIL_HEADERS:
+        for k, v in message.raw_items():
+            if k.lower() == title.lower() and (value := _mail_text(str(v))):
+                if title not in ("Subject", "Date"):
+                    value = re.sub(r'"([^",;:<>@()\\]*)"', r"\1", value)  # quotes that are not needed
+                out.append((title, value))
+    return out
+
+
+def _mail_part(part: Message, depth: int) -> MailPart:
+    name, declared = _mail_text(part.get_filename() or ""), part.get_content_type()
+    data = part.get_payload(decode=True)
+    if declared.startswith("message/") and isinstance(part.get_payload(), list):
+        inner = part.get_payload()
+        # A delivery report is a list of headers.
+        data = inner[0] if declared == "message/rfc822" and inner else "\n\n".join("\n".join(f"{k}: {_mail_text(str(v))}" for k, v in m.raw_items()) for m in inner).encode()
+    elif data is None:
+        data = str(part.get_payload()).encode("utf-8", "surrogateescape")
+    elif not name and part.get_content_maintype() == "text":
+        data = _mail_decode(data, part.get_content_charset()).encode()
+    kind = Path(name).suffix.lower()
+    if not kind or kind not in SUPPORTED:
+        kind = _MAIL_TYPES.get(declared, ".txt" if declared.startswith(("text/", "message/")) else "")
+    if isinstance(data, Message):
+        kind = ".eml"
+    why = ""
+    try:
+        if kind == ".eml":
+            if depth < 3:
+                data = message_from_bytes(data, policy=policy.default) if isinstance(data, bytes) else data
+                return MailPart(part, name, kind, data, *_mail(data, depth + 1))
+        elif kind:
+            kind = _sniff(data, kind)
+            return MailPart(part, name, kind, data, *read_bytes(data, kind))
+    except UnsupportedFile as e:
+        why = f" ({e})"
+    return MailPart(part, name, "", data, "", [f"Could not read an attachment: {name or 'attachment'}{why}"])
+
+
+def _says_more(html: str, plain: str) -> bool:
+    """Does the HTML version hold something that the plain version leaves out?"""
+    words = set(re.findall(r"\w+", html))
+    missing = words - set(re.findall(r"\w+", plain))
+    return len(missing) > len(words) / 10 or any(c.isdigit() for w in missing for c in w)
+
+
+def mail_parts(message: Message, depth: int = 0) -> list[MailPart]:
+    def walk(part: Message) -> list[MailPart]:
+        inner = part.get_payload()
+        if part.get_content_maintype() != "multipart" or not isinstance(inner, list) or not inner:
+            return [_mail_part(part, depth)]
+        found = [p for child in inner for p in walk(child)]
+        if part.get_content_subtype() == "alternative":
+            bodies = [p for p in found if not p.name and p.part.get_content_type() in ("text/plain", "text/html")]
+            plain = next((p.text for p in bodies if p.part.get_content_type() == "text/plain"), None)
+            if plain is not None:
+                return [p._replace(copy=True) if p in bodies and p.part.get_content_type() == "text/html" and not _says_more(p.text, plain) else p for p in found]
+        return found
+    return walk(message)
+
+
+def mail_pieces(headers: list[tuple[str, str]], parts: list[MailPart]) -> list[Piece]:
+    out: list[Piece] = []
+    for i, (title, value) in enumerate(headers):
+        out += [(f"{title}: ", None), (value, ("header", i)), ("\n", None)]
+    for i, p in enumerate(parts):
+        if p.copy:
             continue
-        try:
-            inner = _eml(payload, depth + 1) if suffix == ".eml" else read_bytes(payload, suffix)
-        except UnsupportedFile as e:
-            warnings.append(f"Could not read an attachment: {name} ({e})")
-            continue
-        out += ["", f"[{name}]", inner.text]
-        warnings += [f"{name}: {w}" for w in inner.warnings]
-    return Document("\n".join(out), warnings)
+        if p.name:
+            out += [("\n[", None), (p.name, ("name", i)), ("]", None)]
+        if p.kind:
+            out += [("\n", None), (p.text, ("text", i))]
+        out.append(("\n", None))
+    return out
+
+
+def _mail(message: Message, depth: int = 0) -> Document:
+    parts = mail_parts(message, depth)
+    warnings = [f"{p.name}: {w}" if p.name and p.kind else w for p in parts for w in p.warnings if p.kind != ".txt" or p.name]
+    if not depth and any(p.defects for p in message.walk()):
+        warnings.append("This email is damaged, so some of it may not have been read")
+    return Document(_text(mail_pieces(mail_headers(message), parts)), warnings)
+
+
+def _eml(data: bytes) -> Document:
+    return _mail(message_from_bytes(data, policy=policy.default))
 
 
 _READERS = {**{s: _package(s) for s in PIECES}, ".hwp": _hwp, ".pdf": _pdf,

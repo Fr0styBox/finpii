@@ -155,6 +155,7 @@ This is the real output of `redact_file("application.pdf", "masked.pdf", country
 | pdf | Black boxes, and **the page becomes a picture**, so no text is left under a box. You cannot search or copy text on that page. Pages with nothing to mask normally keep their text |
 | xlsx, xlsm, docx, pptx, hwpx | Only the value changes, to `[Name]` for example. Fonts, tables, pictures and other formulas stay |
 | html, csv, json, txt, md and similar | Only the value changes. The rest of the file and its encoding stay |
+| eml | Sender, recipients, subject, body and attachments are masked. Attachments that finpii cannot mask, such as zip files and attached pictures, are removed and listed as warnings |
 
 - **Hidden copies are masked too:** link addresses, tracked changes, comments and their authors, hidden sheets, formulas, data stored in charts and pivot tables, document properties, and embedded Office files.
 - **The result is read again before it is saved.** If a masked value is still there, finpii raises `RedactionError` and saves nothing.
@@ -164,7 +165,7 @@ This is the real output of `redact_file("application.pdf", "masked.pdf", country
 
 - **Only what finpii finds is masked.** Missed items stay visible, so have a person check the file before you share it.
 - **Text inside pictures is not masked:** photos, scanned pages, stamps and signatures.
-- Save hwp files as hwpx first. Emails (eml) cannot be saved as a masked copy yet.
+- Save hwp files as hwpx first, and Outlook msg files as eml.
 - Pivot tables are set to recalculate when the file opens. Digital signatures are removed because the content has changed.
 - We tested about 1,800 public sample files and compared the Word, Excel and PowerPoint results with the originals in Microsoft's Open XML validator. We have not opened each one in Office or Hancom. If a file does not open, please tell us.
 
